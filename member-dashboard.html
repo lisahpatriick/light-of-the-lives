@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashibodi ya Muumini | The Light of Life</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body class="dashboard-page">
+  <div class="member-shell" id="memberShell" hidden>
+    <aside class="member-sidebar" id="memberSidebar">
+      <a class="brand sidebar-brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6v36M13 17h22M17 17v13c0 5 3 8 7 8s7-3 7-8V17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></span>
+        <span><strong>The Light</strong><small>Dashibodi</small></span>
+      </a>
+      <nav class="sidebar-nav" aria-label="Menyu ya dashibodi">
+        <button class="sidebar-link active" type="button" data-view="overview">Muhtasari</button>
+        <button class="sidebar-link" type="button" data-view="announcements">Matangazo <span class="sidebar-count" id="announcementBadge" hidden></span></button>
+        <button class="sidebar-link" type="button" data-view="chat">Mazungumzo</button>
+        <button class="sidebar-link" type="button" data-view="services">Ratiba ya ibada</button>
+        <button class="sidebar-link" type="button" data-view="events">Matukio</button>
+        <button class="sidebar-link" type="button" data-view="groups">Vikundi</button>
+        <button class="sidebar-link" type="button" data-view="attendance">Mahudhurio</button>
+        <button class="sidebar-link" type="button" data-view="settings">Mipangilio</button>
+      </nav>
+      <button class="sidebar-logout" id="memberLogout" type="button">Toka</button>
+    </aside>
+
+    <main class="member-content">
+      <header class="member-topbar">
+        <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Fungua menyu">☰</button>
+        <div>
+          <span>Karibu</span>
+          <strong id="memberName">Muumini</strong>
+        </div>
+      </header>
+      <p class="dashboard-status" id="dashboardStatus" role="status"></p>
+
+      <section class="dashboard-view active" data-view="overview">
+        <div class="dashboard-heading"><div><p class="section-kicker">Muhtasari wa kanisa</p><h1>Habari za Jamii</h1></div></div>
+        <section class="member-hero-carousel" id="memberHeroCarousel" aria-label="Picha za kanisa" aria-roledescription="carousel">
+          <article class="member-hero-slide active" aria-roledescription="slide">
+            <img src="https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&w=1400&q=85" alt="Mwanga wa jua ukiingia kanisani">
+            <div class="member-hero-caption"><span>Karibu nyumbani</span><h2>Tunakua pamoja katika imani</h2><p>Familia ya The Light inakukaribisha.</p></div>
+          </article>
+          <article class="member-hero-slide" aria-roledescription="slide" aria-hidden="true">
+            <img src="https://images.unsplash.com/photo-1438232992991-995b7058bbb3?auto=format&fit=crop&w=1400&q=85" alt="Jumuiya ya waumini ikikusanyika">
+            <div class="member-hero-caption"><span>Ushirika</span><h2>Imani, upendo na matumaini</h2><p>Tuungane na kuhudumiana kila wiki.</p></div>
+          </article>
+          <article class="member-hero-slide" aria-roledescription="slide" aria-hidden="true">
+            <img src="https://images.unsplash.com/photo-1490730141103-6cac27aaab94?auto=format&fit=crop&w=1400&q=85" alt="Mandhari yenye mwanga wa jua">
+            <div class="member-hero-caption"><span>Habari za kanisa</span><h2>Endelea kufuatilia matangazo</h2><p>Ratiba na taarifa mpya zinapatikana hapa.</p></div>
+          </article>
+          <div class="member-hero-controls">
+            <button type="button" data-hero-prev aria-label="Picha iliyotangulia">‹</button>
+            <div class="member-hero-dots" role="group" aria-label="Chagua picha">
+              <button type="button" data-hero-dot="0" aria-label="Picha ya 1" aria-current="true"></button>
+              <button type="button" data-hero-dot="1" aria-label="Picha ya 2" aria-current="false"></button>
+              <button type="button" data-hero-dot="2" aria-label="Picha ya 3" aria-current="false"></button>
+            </div>
+            <button type="button" data-hero-next aria-label="Picha inayofuata">›</button>
+          </div>
+        </section>
+        <div class="metric-grid">
+          <article><span>Waumini</span><strong id="memberCount">0</strong></article>
+          <article><span>Matangazo</span><strong id="announcementCount">0</strong></article>
+          <article><span>Matukio</span><strong id="eventCount">0</strong></article>
+          <article><span>Mahudhurio</span><strong id="attendanceCount">0</strong></article>
+        </div>
+        <div class="overview-grid">
+          <article class="dashboard-card"><h2>Tangazo Jipya</h2><div id="latestAnnouncement"></div><button class="dashboard-card-link" type="button" data-open-view="announcements">Tazama matangazo yote →</button></article>
+          <article class="dashboard-card"><h2>Ibada Ifuatayo</h2><div id="nextService"></div></article>
+        </div>
+      </section>
+
+      <section class="dashboard-view" data-view="announcements"><div class="dashboard-heading"><div><p class="section-kicker">Habari za kanisa</p><h1>Matangazo</h1></div></div><div class="content-grid" id="announcementList"></div></section>
+      <section class="dashboard-view" data-view="chat">
+        <div class="dashboard-heading"><div><p class="section-kicker">Ushirika wa waumini</p><h1>Mazungumzo</h1><p>Shiriki salamu na ujumbe na waumini wenzako.</p></div></div>
+        <section class="community-chat" aria-label="Mazungumzo ya waumini">
+          <div class="chat-messages" id="chatMessages" aria-live="polite"><p class="empty-card">Inapakia mazungumzo...</p></div>
+          <form class="chat-form" id="chatForm">
+            <label class="visually-hidden" for="chatMessage">Andika ujumbe</label>
+            <textarea id="chatMessage" name="message" rows="2" maxlength="2000" required placeholder="Andika ujumbe kwa waumini wenzako..."></textarea>
+            <button class="btn btn-primary" type="submit">Tuma</button>
+          </form>
+          <p class="dashboard-status" id="chatStatus" role="status"></p>
+        </section>
+      </section>
+      <section class="dashboard-view" data-view="services"><div class="dashboard-heading"><div><p class="section-kicker">Ratiba ya wiki</p><h1>Ibada</h1></div></div><div class="content-grid" id="serviceList"></div></section>
+      <section class="dashboard-view" data-view="events"><div class="dashboard-heading"><div><p class="section-kicker">Tukutane pamoja</p><h1>Matukio</h1></div></div><div class="content-grid" id="eventList"></div></section>
+      <section class="dashboard-view" data-view="groups"><div class="dashboard-heading"><div><p class="section-kicker">Kuwekwa mahali</p><h1>Vikundi na Huduma</h1></div></div><div class="content-grid" id="groupList"></div></section>
+      <section class="dashboard-view" data-view="attendance">
+        <div class="dashboard-heading"><div><p class="section-kicker">Ufuatiliaji wa ibada</p><h1>Mahudhurio</h1></div></div>
+        <div class="chart-card"><h2>Mwenendo wa mahudhurio</h2><div class="bar-chart" id="attendanceChart"></div></div>
+        <div class="content-grid" id="attendanceList"></div>
+      </section>
+      <section class="dashboard-view" data-view="settings">
+        <div class="dashboard-heading"><div><p class="section-kicker">Usalama wa akaunti</p><h1>Mipangilio</h1></div></div>
+        <form class="settings-card" id="memberPasswordForm">
+          <label>Nenosiri la zamani<input name="oldPassword" type="password" required></label>
+          <label>Nenosiri jipya<input name="password" type="password" minlength="6" required></label>
+          <button class="btn btn-primary" type="submit">Badilisha nenosiri</button>
+          <p class="dashboard-status" id="memberPasswordStatus" role="status"></p>
+        </form>
+        <form class="settings-card" id="memberSmsForm">
+          <label class="sms-consent"><input type="checkbox" name="smsEnabled" value="true" checked> Pokea arifa za SMS za ibada, matangazo na vikundi</label>
+          <button class="btn btn-primary" type="submit">Hifadhi mapendeleo ya SMS</button>
+          <p class="dashboard-status" id="memberSmsStatus" role="status"></p>
+        </form>
+      </section>
+    </main>
+  </div>
+  <script src="dashboard.js"></script>
+</body>
+</html>

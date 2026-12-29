@@ -51,8 +51,8 @@ function showDashboard() {
 }
 
 async function loadDashboard() {
-  const [noticeResponse, eventResponse, serviceResponse, messages, memberData, groupData, attendanceData] = await Promise.all([
-    fetch(apiUrl("/api/announcements")), fetch(apiUrl("/api/events")), fetch(apiUrl("/api/services")), adminRequest("/api/admin/messages"), adminRequest("/api/admin/members"), adminRequest("/api/admin/groups"), adminRequest("/api/admin/attendance")
+  const [noticeResponse, eventResponse, serviceResponse, messages, memberData, groupData, attendanceData, smsData] = await Promise.all([
+    fetch(apiUrl("/api/announcements")), fetch(apiUrl("/api/events")), fetch(apiUrl("/api/services")), adminRequest("/api/admin/messages"), adminRequest("/api/admin/members"), adminRequest("/api/admin/groups"), adminRequest("/api/admin/attendance"), adminRequest("/api/admin/sms")
   ]);
   if (!noticeResponse.ok || !eventResponse.ok || !serviceResponse.ok) throw new Error("Taarifa hazikuweza kupakiwa.");
   announcements = await noticeResponse.json();
@@ -61,6 +61,7 @@ async function loadDashboard() {
   members = memberData;
   groups = groupData;
   attendance = attendanceData;
+  renderSms(smsData);
   renderAnnouncements();
   renderEvents();
   renderServices();
@@ -273,6 +274,24 @@ function renderMessages(messages) {
   });
 }
 
+function renderSms(items) {
+  const list = document.getElementById("smsList");
+  list.replaceChildren();
+  if (!items.length) return showEmpty(list, "Bado hakuna SMS iliyotayarishwa.");
+  items.slice(0, 20).forEach((item) => {
+    const card = document.createElement("article");
+    card.className = "managed-item";
+    const date = document.createElement("time");
+    date.textContent = `${dateLabel(item.createdAt)} · ${item.status === "sent" ? "Imetumwa" : "Imesubiri gateway"}`;
+    const title = document.createElement("h3");
+    title.textContent = item.phone;
+    const body = document.createElement("p");
+    body.textContent = item.message;
+    card.append(date, title, body);
+    list.append(card);
+  });
+}
+
 async function refreshContent() {
   const [noticeResponse, eventResponse, serviceResponse] = await Promise.all([fetch(apiUrl("/api/announcements")), fetch(apiUrl("/api/events")), fetch(apiUrl("/api/services"))]);
   announcements = await noticeResponse.json();
@@ -343,5 +362,35 @@ document.getElementById("logoutButton").addEventListener("click", () => {
 });
 document.getElementById("refreshMessages").addEventListener("click", () => refreshMessages().catch((error) => window.alert(error.message)));
 document.getElementById("memberSearch").addEventListener("input", renderMembers);
+
+const smsForm = document.getElementById("smsForm");
+smsForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = smsForm.querySelector(".admin-status");
+  try {
+    const result = await adminRequest("/api/admin/sms/send", Object.fromEntries(new FormData(smsForm)));
+    smsForm.reset();
+    setStatus(status, result.message);
+    renderSms(await adminRequest("/api/admin/sms"));
+  } catch (error) {
+    setStatus(status, error.message, true);
+  }
+});
+
+const adminPasswordForm = document.getElementById("adminPasswordForm");
+adminPasswordForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = adminPasswordForm.querySelector(".admin-status");
+  try {
+    const fields = Object.fromEntries(new FormData(adminPasswordForm));
+    const result = await adminRequest("/api/admin/password/change", fields);
+    adminPassword = fields.password;
+    sessionStorage.setItem("churchAdminPassword", adminPassword);
+    adminPasswordForm.reset();
+    setStatus(status, result.message);
+  } catch (error) {
+    setStatus(status, error.message, true);
+  }
+});
 
 if (adminPassword) loadDashboard().catch(() => showLogin());

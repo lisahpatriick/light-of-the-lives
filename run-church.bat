@@ -27,5 +27,5 @@ for /f "delims=" %%P in ('java ChurchServer --prepare-password') do set "CHURCH_
 echo Nenosiri la msimamizi: %CHURCH_ADMIN_PASSWORD%
 start "Church Java Server" /min java -Dfile.encoding=UTF-8 ChurchServer
 timeout /t 2 /nobreak >nul
-start "" "http://127.0.0.1:8000/"
-start "" "http://127.0.0.1:8000/admin.html"
+start "" "http://127.0.0.1:8001/"
+start "" "http://127.0.0.1:8001/admin.html"

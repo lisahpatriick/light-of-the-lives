@@ -40,6 +40,18 @@
       </div>
 
       <section class="admin-panel schedule-panel">
+        <div class="panel-heading"><div><p class="section-kicker">Usalama wa akaunti</p><h2>Mipangilio na Nenosiri</h2></div></div>
+        <form id="adminPasswordForm" class="admin-form">
+          <div class="form-row">
+            <label>Nenosiri la zamani<input name="oldPassword" type="password" required></label>
+            <label>Nenosiri jipya<input name="password" type="password" minlength="8" required></label>
+          </div>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Badilisha nenosiri</button></div>
+          <p class="admin-status" role="status"></p>
+        </form>
+      </section>
+
+      <section class="admin-panel schedule-panel">
         <div class="panel-heading"><div><p class="section-kicker">Huduma za kila wiki</p><h2>Ratiba ya Ibada</h2></div></div>
         <form id="serviceForm" class="admin-form">
           <input type="hidden" name="id">
@@ -87,6 +99,7 @@
             <label>Barua pepe<input name="email" type="email" maxlength="150" placeholder="Hiari"></label>
             <label>Kikundi au huduma<select name="groupId" id="memberGroup"><option value="">Hakuna kilichochaguliwa</option></select></label>
           </div>
+          <label>Nenosiri la akaunti ya muumini<input name="password" type="password" minlength="6" placeholder="Weka kuanzisha au kubadilisha; si lazima kwenye hariri"></label>
           <div class="form-row">
             <label>Tarehe ya kujiunga<input name="joinedAt" type="date"></label>
             <label>Hali<select name="status"><option>Mshiriki</option><option>Mwanachama</option><option>Mgeni</option></select></label>
@@ -149,6 +162,18 @@
           <div class="managed-list" id="eventList"></div>
         </section>
       </div>
+
+      <section class="admin-panel messages-panel">
+        <div class="panel-heading"><div><p class="section-kicker">Arifa kwa waumini</p><h2>SMS Notification</h2></div></div>
+        <form id="smsForm" class="admin-form">
+          <label>Ujumbe wa SMS
+            <textarea name="message" rows="4" maxlength="480" required placeholder="Mfano: Ibada ya Jumapili itaanza saa 9:00 Asubuhi"></textarea>
+          </label>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Tuma SMS kwa waumini</button></div>
+          <p class="admin-status" role="status"></p>
+        </form>
+        <div class="managed-list" id="smsList"></div>
+      </section>
 
       <section class="admin-panel messages-panel">
         <div class="panel-heading"><div><p class="section-kicker">Maombi na mawasiliano</p><h2>Ujumbe uliopokelewa</h2></div><button class="btn btn-outline" id="refreshMessages" type="button">Sasisha</button></div>

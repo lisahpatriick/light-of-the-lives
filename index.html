@@ -31,10 +31,9 @@
         <a class="active" href="#nyumbani">Nyumbani</a>
         <a href="#kuhusu">Kuhusu Sisi</a>
         <a href="#huduma">Huduma</a>
-        <a href="#matangazo">Matangazo</a>
-        <a href="#matukio">Matukio</a>
         <a href="#mawasiliano">Mawasiliano</a>
-        <a class="nav-giving" href="#michango">Toa Sadaka</a>
+        <a href="#jiunge">Jiunge</a>
+        <a class="nav-dashboard" href="/dashboard.html">Ingia kwenye Dashibodi</a>
       </nav>
     </div>
   </header>
@@ -47,7 +46,7 @@
         <h1>Weka imani yako<br><span>kuangazia dunia.</span></h1>
         <p class="hero-text">Unakaribishwa kwa familia ya imani inayokujali. Tujifunze pamoja upendo, tumaini na wokovu wa Yesu Kristo.</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#matukio">Pata Huduma</a>
+          <a class="btn btn-primary" href="#huduma">Pata Huduma</a>
           <a class="btn btn-ghost" href="#kuhusu">
             Jifunze Zaidi
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -64,11 +63,11 @@
       <div class="container info-grid">
         <article class="info-item">
           <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 9v7l5 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <div><small>Ibada ya Jumapili</small><strong id="sundayServiceTime">Ratiba ya wiki inaonekana hapa chini</strong></div>
+          <div><small>Ibada ya Jumapili</small><strong id="sundayServiceTime">Ratiba inapakia...</strong></div>
         </article>
         <article class="info-item">
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 14c0-5 3-8 8-8s8 3 8 8v10H8V14Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 24v3m8-3v3M16 10v4m-2-2h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <div><small>Mahali Tulipo</small><strong>Ubungo, Dar es Salaam</strong></div>
+          <div><small>Mahali Tulipo</small><strong>Mabibo Mwembeni, Ubungo, Dar es Salaam</strong></div>
         </article>
         <article class="info-item">
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 27S6 20 6 12a6 6 0 0 1 12-2 6 6 0 0 1 12 2c0 8-14 15-14 15Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
@@ -100,43 +99,37 @@
     <section class="section services" id="huduma">
       <div class="container">
         <div class="section-heading">
-          <div>
-            <p class="section-kicker">Jirani nasi</p>
-            <h2>Huduma za Wiki</h2>
-          </div>
+          <div><p class="section-kicker">Jirani nasi</p><h2>Huduma za Wiki</h2></div>
           <p>Vikao kwa watu wa kila kizazi, ili uweze kukua kiroho na kuungana na ndugu.</p>
         </div>
         <div class="service-grid" id="serviceGrid" aria-live="polite"><p class="empty-state">Ratiba ya wiki inaonekana hapa.</p></div>
       </div>
     </section>
 
-    <section class="section announcements" id="matangazo">
-      <div class="container">
-        <div class="section-heading">
-          <div><p class="section-kicker">Habari za Kanisa</p><h2>Matangazo</h2></div>
-          <p>Habari na taarifa muhimu kutoka kwa uongozi wa kanisa.</p>
+    <section class="section join-section" id="jiunge">
+      <div class="container join-grid">
+        <div class="join-copy">
+          <p class="section-kicker">Jiunge na Familia</p>
+          <h2>Fungua Akaunti ya<br>Uanachama</h2>
+          <p>Sajili akaunti yako kuona matangazo, ratiba ya ibada, matukio, vikundi na historia ya mahudhurio.</p>
+          <ul>
+            <li>Matangazo na matukio ya kanisa</li>
+            <li>Ratiba kamili ya ibada na vikundi</li>
+            <li>Mwenendo wa mahudhurio kwenye chati</li>
+          </ul>
         </div>
-        <div class="announcement-grid" id="announcementGrid" aria-live="polite"><p class="empty-state">Hakuna matangazo mapya kwa sasa.</p></div>
-      </div>
-    </section>
-
-    <section class="section events" id="matukio">
-      <div class="container">
-        <div class="section-heading">
-          <div><p class="section-kicker">Tukutane Pamoja</p><h2>Matukio Yajayo</h2></div>
-          <a class="text-link" href="/admin.html">Simamia Matukio <span>→</span></a>
-        </div>
-        <div class="event-grid" id="eventGrid" aria-live="polite"><p class="empty-state">Matukio yajayo yataonekana hapa.</p></div>
-      </div>
-    </section>
-
-    <section class="giving" id="michango">
-      <div class="giving-overlay"></div>
-      <div class="container giving-content">
-        <p class="section-kicker">Kutoa kwa Furaha</p>
-        <h2>Sadaka Yako Inaleta<br>Tofauti.</h2>
-        <p>Misaada yako husaidia kueneza Injili, kumsaidia mtu na kujenga jamii yenye matumaini.</p>
-        <a class="btn btn-primary" href="#mawasiliano">Toa Michango</a>
+        <form class="join-form" id="memberRegisterForm">
+          <div class="form-row">
+            <label>Jina kamili<input type="text" name="fullName" maxlength="100" placeholder="Jina lako kamili" required></label>
+            <label>Namba ya simu<input type="tel" name="phone" maxlength="40" placeholder="+255..." required></label>
+          </div>
+          <label>Barua pepe (si lazima)<input type="email" name="email" maxlength="150" placeholder="jina@example.com"></label>
+          <label>Nenosiri<input type="password" name="password" minlength="6" placeholder="Herufi angalau 6" required></label>
+          <label class="sms-consent"><input type="checkbox" name="smsEnabled" value="true" checked> Nipe notification za SMS za ibada, matangazo na vikundi</label>
+          <button class="btn btn-primary" type="submit">Jiunge Sasa</button>
+          <p class="form-status" id="registerStatus" role="status"></p>
+          <a class="join-login-link" href="/dashboard.html">Tayari una akaunti? Ingia hapa</a>
+        </form>
       </div>
     </section>
 
@@ -177,11 +170,11 @@
         </a>
         <p>Nuru, upendo na tumaini kwa kila mtu.</p>
       </div>
-      <div><h3>Menyu</h3><a href="#kuhusu">Kuhusu Sisi</a><a href="#huduma">Huduma</a><a href="#matangazo">Matangazo</a><a href="#matukio">Matukio</a><a href="/admin.html">Usimamizi</a></div>
-      <div><h3>Wasiliana</h3><p>Ubungo, Dar es Salaam</p><p>+255 700 000 000</p><p>info@lightoflife.tz</p></div>
-      <div><h3>Huduma</h3><p>Jumapili: 8:00 AM</p><p>Jumatano: 6:00 PM</p><p>Alhamisi: 5:30 PM</p></div>
+      <div><h3>Menyu</h3><a href="#kuhusu">Kuhusu Sisi</a><a href="/dashboard.html">Dashibodi</a><a href="#mawasiliano">Mawasiliano</a></div>
+      <div><h3>Wasiliana</h3><p>Mabibo Mwembeni, Ubungo, Dar es Salaam</p><p>+255 700 000 000</p><p>info@lightoflife.tz</p></div>
+      <div><h3>Ratiba ya Wiki</h3><div id="footerServiceSchedule"><p>Ratiba inapakia...</p></div></div>
     </div>
-    <div class="container footer-bottom"><span>© 2026 The Light of Life Church</span><span>Karibu Nyumbani</span></div>
+    <div class="container footer-bottom"><span>© 2026 The Light of Life Church</span><span>Karibu Nyumbani</span><a class="admin-access" href="/admin.html">Only for administrator</a></div>
   </footer>
 
   <script src="script.js"></script>

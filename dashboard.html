@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ingia kama Muumini | The Light of Life</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body class="dashboard-page">
+  <section class="member-login" id="memberLogin">
+    <form class="member-login-card" id="memberLoginForm">
+      <a class="brand member-brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6v36M13 17h22M17 17v13c0 5 3 8 7 8s7-3 7-8V17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></span>
+        <span><strong>The Light</strong><small>of Life Church</small></span>
+      </a>
+      <p class="section-kicker">Dashibodi ya jamii</p>
+      <h1>Ingia kama muumini</h1>
+      <label>Namba ya simu<input name="phone" type="tel" placeholder="+255..." required></label>
+      <label>Nenosiri<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary" type="submit">Ingia</button>
+      <p class="dashboard-status" id="loginStatus" role="status"></p>
+      <a class="login-help" href="/">Rudi kwenye tovuti</a>
+      <a class="login-help" href="/admin.html">Ingia kama msimamizi</a>
+    </form>
+  </section>
+  <script src="login.js"></script>
+</body>
+</html>

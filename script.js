@@ -11,6 +11,21 @@ function updateHeader() {
 window.addEventListener("scroll", updateHeader, { passive: true });
 updateHeader();
 
+const heroImages = [
+  "https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&w=1800&q=88",
+  "https://images.unsplash.com/photo-1438232992991-995b7058bbb3?auto=format&fit=crop&w=1800&q=88",
+  "https://images.unsplash.com/photo-1490730141103-6cac27aaab94?auto=format&fit=crop&w=1800&q=88"
+];
+let heroImageIndex = 0;
+const hero = document.querySelector(".hero");
+function rotateHeroImage() {
+  if (!hero) return;
+  heroImageIndex = (heroImageIndex + 1) % heroImages.length;
+  hero.style.backgroundImage = `url("${heroImages[heroImageIndex]}")`;
+}
+hero.style.backgroundImage = `url("${heroImages[0]}")`;
+window.setInterval(rotateHeroImage, 6000);
+
 menuToggle.addEventListener("click", () => {
   const isOpen = mainNav.classList.toggle("open");
   menuToggle.classList.toggle("open", isOpen);
@@ -101,14 +116,31 @@ function renderEvents(items) {
 
 function renderServices(items) {
   const grid = document.getElementById("serviceGrid");
+  const summary = document.getElementById("sundayServiceTime");
+  const footer = document.getElementById("footerServiceSchedule");
   grid.replaceChildren();
+  const sorted = [...items].sort((a, b) => dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day));
+  const sunday = sorted.filter((item) => item.day === "Jumapili").map((item) => item.time).filter(Boolean);
+  if (summary) summary.textContent = sunday.length ? sunday.join(" · ") : "Ratiba bado haijapangwa";
+  if (footer) {
+    footer.replaceChildren();
+    if (sorted.length) {
+      sorted.forEach((item) => {
+        const line = document.createElement("p");
+        line.textContent = `${item.day}: ${item.time} · ${item.title}`;
+        footer.append(line);
+      });
+    } else {
+      const line = document.createElement("p");
+      line.textContent = "Ratiba bado haijapangwa.";
+      footer.append(line);
+    }
+  }
   if (!items.length) {
     grid.innerHTML = '<p class="empty-state">Ratiba ya wiki itawekwa hapa hivi karibuni.</p>';
     return;
   }
-  const dayOrder = ["Jumapili", "Jumatatu", "Jumanne", "Jumatano", "Alhamisi", "Ijumaa", "Jumamosi"];
-  items.sort((a, b) => dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day));
-  items.forEach((item) => {
+  sorted.forEach((item) => {
     const card = document.createElement("article");
     card.className = "service-card";
     const icon = document.createElement("div");
@@ -121,20 +153,82 @@ function renderServices(items) {
     card.append(icon, day, title, description, time);
     grid.append(card);
   });
-  const sunday = items.filter((item) => item.day === "Jumapili").map((item) => item.time).filter(Boolean);
-  const summary = document.getElementById("sundayServiceTime");
-  if (summary) summary.textContent = sunday.length ? sunday.join(" · ") : "Karibu katika ibada zetu za wiki";
 }
 
-Promise.all([
-  fetch(apiUrl("/api/announcements")).then((response) => response.json()),
-  fetch(apiUrl("/api/events")).then((response) => response.json()),
-  fetch(apiUrl("/api/services")).then((response) => response.json())
-]).then(([announcements, events, services]) => {
-  renderAnnouncements(announcements);
-  renderEvents(events);
-  renderServices(services);
-}).catch(() => {});
+const dayOrder = ["Jumapili", "Jumatatu", "Jumanne", "Jumatano", "Alhamisi", "Ijumaa", "Jumamosi"];
+
+function renderGroups(items) {
+  const grid = document.getElementById("groupGrid");
+  grid.replaceChildren();
+  if (!items.length) {
+    grid.innerHTML = '<p class="empty-state">Hakuna kikundi kilichochapishwa kwa sasa.</p>';
+    return;
+  }
+  items.forEach((item) => {
+    const card = document.createElement("article");
+    card.className = "group-card";
+    const kicker = document.createElement("small");
+    kicker.textContent = [item.day, item.time].filter(Boolean).join(" · ") || "Huduma ya kanisa";
+    const title = document.createElement("h3");
+    title.textContent = item.name;
+    const leader = document.createElement("p");
+    leader.textContent = item.leader ? `Kiongozi: ${item.leader}` : "";
+    const location = document.createElement("p");
+    location.textContent = item.location ? `Mahali: ${item.location}` : "";
+    const description = document.createElement("p");
+    description.className = "group-description";
+    description.textContent = item.description;
+    card.append(kicker, title, leader, location, description);
+    grid.append(card);
+  });
+}
+
+async function fetchPublic(path) {
+  const response = await fetch(apiUrl(path), { headers: { "Accept": "application/json" }, cache: "no-store" });
+  if (!response.ok) throw new Error(`Taarifa za tovuti hazikupatikana (${response.status}).`);
+  return response.json();
+}
+
+async function refreshServices() {
+  renderServices(await fetchPublic("/api/services"));
+}
+
+function showServiceError(error) {
+  const grid = document.getElementById("serviceGrid");
+  grid.replaceChildren();
+  const state = document.createElement("p");
+  state.className = "empty-state";
+  state.textContent = error.message || "Ratiba ya wiki haikupatikana.";
+  grid.append(state);
+  const message = "Ratiba haipatikani kwa sasa.";
+  document.getElementById("sundayServiceTime").textContent = message;
+  document.getElementById("footerServiceSchedule").replaceChildren(document.createTextNode(message));
+}
+
+refreshServices().catch(showServiceError);
+window.setInterval(() => refreshServices().catch(showServiceError), 30000);
+window.addEventListener("focus", () => refreshServices().catch(showServiceError));
+
+const memberRegisterForm = document.getElementById("memberRegisterForm");
+const registerStatus = document.getElementById("registerStatus");
+memberRegisterForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  registerStatus.textContent = "Inasajili...";
+  try {
+    const response = await fetch(apiUrl("/api/member/register"), {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams(new FormData(memberRegisterForm))
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message);
+    sessionStorage.setItem("churchMember", JSON.stringify(result));
+    registerStatus.textContent = "Usajili umekamilika. Tunaingia...";
+    window.location.href = "/member-dashboard.html";
+  } catch (error) {
+    registerStatus.textContent = error.message || "Usajili haukukamilika.";
+  }
+});
 
 const contactForm = document.getElementById("contactForm");
 const formStatus = document.getElementById("formStatus");
