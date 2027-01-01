@@ -311,7 +311,10 @@
     "Ingia kwenye Dashibodi": "Go to Dashboard"
   };
 
-  const enToSw = Object.fromEntries(Object.entries(swToEn).map(([sw, en]) => [en, sw]));
+  const enToSw = {};
+  for (const [sw, en] of Object.entries(swToEn)) {
+    if (!Object.prototype.hasOwnProperty.call(enToSw, en)) enToSw[en] = sw;
+  }
   const initialLanguage = localStorage.getItem("theLightLanguage") === "en" ? "en" : "sw";
   let language = initialLanguage;
 
