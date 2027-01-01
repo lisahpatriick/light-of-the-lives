@@ -9,6 +9,7 @@ let activeChatMemberId = "";
 let replyToMessageId = "";
 let editingMessageId = "";
 let deletingMessageId = "";
+let forwardingMessage = null;
 let activePhoneNumber = "";
 let selectedImageData = "";
 let selectedSticker = "";
@@ -321,6 +322,20 @@ function renderChatMessage(item) {
   time.textContent = new Intl.DateTimeFormat("sw-TZ", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.createdAt));
   if (item.editedAt) time.textContent += " · imehaririwa";
   header.append(name, time);
+  let menuToggle = null;
+  if (!item.deleted) {
+    menuToggle = document.createElement("button");
+    menuToggle.type = "button";
+    menuToggle.className = "chat-message-menu-toggle";
+    menuToggle.textContent = "⋮";
+    menuToggle.setAttribute("aria-label", "Chaguo za ujumbe");
+    menuToggle.setAttribute("aria-expanded", "false");
+    menuToggle.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleChatMessageActions(card);
+    });
+    header.append(menuToggle);
+  }
   card.append(header);
 
   if (item.replyToId) {
@@ -365,28 +380,50 @@ function renderChatMessage(item) {
 
   const actions = document.createElement("div");
   actions.className = "chat-message-actions";
+  actions.setAttribute("aria-hidden", "true");
   const addAction = (label, handler) => {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;
     button.addEventListener("click", (event) => {
       event.stopPropagation();
+      setChatMessageActions(card, false);
       handler();
     });
     actions.append(button);
   };
-  addAction("Jibu", () => setChatReply(item));
-  addAction("Nakili", () => copyChatMessage(item));
-  if (own && !item.deleted && item.type === "text") addAction("Hariri", () => editChatMessage(item));
   if (!item.deleted) {
+    addAction("Jibu", () => setChatReply(item));
+    addAction("Nakili", () => copyChatMessage(item));
+    addAction("Tuma tena", () => showChatForwardDialog(item));
+    if (own && item.type === "text") addAction("Hariri", () => editChatMessage(item));
     addAction("Futa kwangu", () => deleteChatMessage(item.id, "me"));
     if (own) addAction("Futa kwa wote", () => showChatDeleteDialog(item.id, true));
   }
   card.append(actions);
   card.addEventListener("click", (event) => {
-    if (!event.target.closest("button, a")) setChatReply(item);
+    if (!event.target.closest("button, a")) toggleChatMessageActions(card);
   });
   return card;
+}
+
+function setChatMessageActions(card, expanded) {
+  const actions = card.querySelector(".chat-message-actions");
+  const trigger = card.querySelector(".chat-message-menu-toggle");
+  if (!actions || !trigger) return;
+  actions.classList.toggle("is-open", expanded);
+  actions.setAttribute("aria-hidden", String(!expanded));
+  trigger.setAttribute("aria-expanded", String(expanded));
+}
+
+function toggleChatMessageActions(card) {
+  const actions = card.querySelector(".chat-message-actions");
+  if (!actions) return;
+  const shouldExpand = !actions.classList.contains("is-open");
+  document.querySelectorAll(".chat-message-actions.is-open").forEach((openActions) => {
+    setChatMessageActions(openActions.closest(".chat-message"), false);
+  });
+  if (shouldExpand) setChatMessageActions(card, true);
 }
 
 function appendChatText(element, text) {
@@ -481,6 +518,74 @@ async function copyChatMessage(item) {
       return;
     }
     setStatus(document.getElementById("chatStatus"), "Ujumbe umenakiliwa.");
+  }
+}
+
+function showChatForwardDialog(item) {
+  if (item.deleted) return;
+  forwardingMessage = item;
+  setStatus(document.getElementById("chatForwardStatus"), "");
+  const target = document.getElementById("chatForwardTarget");
+  target.replaceChildren();
+  const community = document.createElement("option");
+  community.value = "";
+  community.textContent = "Waumini wote";
+  target.append(community);
+  chatContacts.forEach((contact) => {
+    const option = document.createElement("option");
+    option.value = contact.id;
+    option.textContent = contact.fullName;
+    target.append(option);
+  });
+  document.getElementById("chatForwardDialog").showModal();
+}
+
+async function forwardChatImage(item) {
+  const response = await fetch(item.imageUrl, { cache: "no-store" });
+  if (!response.ok) throw new Error("Picha hii haiwezi kutumwa tena.");
+  const image = await response.blob();
+  if (!["image/jpeg", "image/png"].includes(image.type) || image.size > 200_000) {
+    throw new Error("Picha hii haiwezi kutumwa tena kwa sababu ya aina au ukubwa wake.");
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Picha haikuweza kusomwa."));
+    reader.readAsDataURL(image);
+  });
+}
+
+async function sendChatForward() {
+  if (!forwardingMessage) return;
+  const button = document.getElementById("chatForwardSend");
+  button.disabled = true;
+  setStatus(document.getElementById("chatForwardStatus"), "Inatuma ujumbe tena...");
+  try {
+    const item = forwardingMessage;
+    const targetId = document.getElementById("chatForwardTarget").value;
+    const imageData = item.type === "image" ? await forwardChatImage(item) : "";
+    await fetchJson("/api/member/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams({
+        message: item.message || "",
+        type: item.type,
+        imageData,
+        withMemberId: targetId
+      })
+    });
+    document.getElementById("chatForwardDialog").close();
+    forwardingMessage = null;
+    if (targetId === activeChatMemberId) {
+      renderedChatIds = "";
+      await loadChat();
+    }
+    setStatus(document.getElementById("chatStatus"), "Ujumbe umetumwa tena.");
+  } catch (error) {
+    if (handleMemberSessionError(error)) return;
+    setStatus(document.getElementById("chatForwardStatus"), error.message || "Ujumbe haukutumwa tena.", true);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -649,6 +754,12 @@ document.querySelectorAll("[data-delete-scope]").forEach((button) => {
     await deleteChatMessage(deletingMessageId, button.dataset.deleteScope);
     deletingMessageId = "";
   });
+});
+
+document.getElementById("chatForwardSend").addEventListener("click", sendChatForward);
+document.getElementById("chatForwardCancel").addEventListener("click", () => {
+  forwardingMessage = null;
+  document.getElementById("chatForwardDialog").close();
 });
 
 function handleChatError(error) {
