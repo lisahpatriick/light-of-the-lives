@@ -1,6 +1,7 @@
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.HttpURLConnection;
@@ -15,18 +16,24 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 public final class ChurchServer {
     private static final Path ROOT = Path.of("").toAbsolutePath().normalize();
     private static final Path DATA = ROOT.resolve("data");
     private static final int PORT = 8001;
     private static final int MAX_BODY = 16_384;
+    private static final int MAX_CHAT_BODY = 1_000_000;
+    private static final int MAX_CHAT_IMAGE_BYTES = 200_000;
     private static final Map<String, String> MEMBER_SESSIONS = new ConcurrentHashMap<>();
 
     public static void main(String[] args) throws Exception {
@@ -116,16 +123,36 @@ public final class ChurchServer {
             }
             memberSmsPreference(exchange, formFields(exchange), id); return;
         }
-        if (path.equals("/api/member/chat") && (method.equals("GET") || method.equals("POST"))) {
+        if (path.startsWith("/api/member/chat/media/")) {
             String id = memberId(exchange);
             if (id == null) {
                 json(exchange, 401, Map.of("message", "Ingia tena kwenye akaunti yako."));
                 return;
             }
-            if (method.equals("GET")) {
-                json(exchange, 200, recentChatMessages());
+            String messageId = path.substring("/api/member/chat/media/".length());
+            if (!method.equals("GET")) {
+                json(exchange, 405, Map.of("message", "Njia hii haitumiki."));
+                return;
+            }
+            serveChatImage(exchange, messageId, id);
+            return;
+        }
+        if (path.equals("/api/member/chat") || path.equals("/api/member/chat/edit") || path.equals("/api/member/chat/delete")) {
+            String id = memberId(exchange);
+            if (id == null) {
+                json(exchange, 401, Map.of("message", "Ingia tena kwenye akaunti yako."));
+                return;
+            }
+            if (path.equals("/api/member/chat") && method.equals("GET")) {
+                json(exchange, 200, recentChatMessages(id));
+            } else if (method.equals("POST") && path.equals("/api/member/chat")) {
+                sendChatMessage(exchange, chatFields(exchange), id);
+            } else if (method.equals("POST") && path.equals("/api/member/chat/edit")) {
+                editChatMessage(exchange, formFields(exchange), id);
+            } else if (method.equals("POST") && path.equals("/api/member/chat/delete")) {
+                deleteChatMessage(exchange, formFields(exchange), id);
             } else {
-                sendChatMessage(exchange, formFields(exchange), id);
+                json(exchange, 405, Map.of("message", "Njia hii haitumiki."));
             }
             return;
         }
@@ -264,15 +291,53 @@ public final class ChurchServer {
         throw new BadRequest(404, "Muumini hajapatikana.");
     }
 
-    private static List<Object> recentChatMessages() throws IOException {
+    private static List<Object> recentChatMessages(String memberId) throws IOException {
         List<Object> stored = readStore("chat");
         int first = Math.max(0, stored.size() - 100);
-        return new ArrayList<>(stored.subList(first, stored.size()));
+        List<Object> recent = new ArrayList<>();
+        for (Object value : stored.subList(first, stored.size())) {
+            if (!(value instanceof Map<?, ?> message)) continue;
+            if (message.get("hiddenFor") instanceof List<?> hidden && hidden.contains(memberId)) continue;
+            Map<String, Object> visible = new LinkedHashMap<>((Map<String, Object>) message);
+            visible.remove("hiddenFor");
+            if ("image".equals(message.get("type")) && !Boolean.TRUE.equals(message.get("deleted"))) {
+                visible.put("imageUrl", "/api/member/chat/media/" + message.get("id"));
+            }
+            recent.add(visible);
+        }
+        return recent;
     }
 
     private static void sendChatMessage(HttpExchange exchange, Map<String, String> fields, String senderId) throws IOException {
         String message = field(fields, "message");
-        if (message.isEmpty() || message.length() > 2000) throw new BadRequest(400, "Ujumbe lazima uwe na herufi 1 hadi 2000.");
+        String type = field(fields, "type");
+        String imageData = field(fields, "imageData");
+        String replyToId = field(fields, "replyToId");
+        if (type.isEmpty()) type = "text";
+        if (!List.of("text", "image", "sticker").contains(type)) throw new BadRequest(400, "Aina ya ujumbe haitumiki.");
+        if (message.length() > 2000) throw new BadRequest(400, "Ujumbe hauwezi kuzidi herufi 2000.");
+        if (type.equals("text") && message.isEmpty()) throw new BadRequest(400, "Andika ujumbe kwanza.");
+        if (type.equals("sticker") && !List.of("🙏🏽", "❤️", "😂", "🥰", "👏🏽", "🙌🏽", "🌹", "🕊️", "✨", "🎉", "😊", "💐").contains(message)) {
+            throw new BadRequest(400, "Stika hii haitumiki.");
+        }
+        String mediaType = "";
+        byte[] imageBytes = null;
+        if (type.equals("image")) {
+            if (imageData.startsWith("data:image/jpeg;base64,")) mediaType = "image/jpeg";
+            else if (imageData.startsWith("data:image/png;base64,")) mediaType = "image/png";
+            else throw new BadRequest(400, "Picha ya JPEG au PNG pekee ndiyo inaruhusiwa.");
+            String encoded = imageData.substring(imageData.indexOf(',') + 1);
+            try {
+                imageBytes = Base64.getDecoder().decode(encoded);
+            } catch (IllegalArgumentException error) {
+                throw new BadRequest(400, "Picha haiwezi kusomwa.");
+            }
+            if (imageBytes.length == 0 || imageBytes.length > MAX_CHAT_IMAGE_BYTES) throw new BadRequest(413, "Picha ni kubwa mno.");
+            validateChatImage(imageBytes, mediaType);
+        } else if (!imageData.isEmpty()) {
+            throw new BadRequest(400, "Picha imeambatanishwa kwenye aina isiyo sahihi.");
+        }
+
         String senderName = null;
         for (Object value : readStore("members")) {
             if (value instanceof Map<?, ?> existing && senderId.equals(existing.get("id"))) {
@@ -281,17 +346,150 @@ public final class ChurchServer {
             }
         }
         if (senderName == null) throw new BadRequest(401, "Akaunti haipo tena. Ingia upya.");
+        if (!replyToId.isEmpty() && readStore("chat").stream().noneMatch(value -> value instanceof Map<?, ?> item && replyToId.equals(item.get("id")))) {
+            throw new BadRequest(400, "Ujumbe unaojibiwa haujapatikana.");
+        }
+
         List<Object> messages = readStore("chat");
         Map<String, Object> item = new LinkedHashMap<>();
-        item.put("id", newId());
+        String messageId = newId();
+        item.put("id", messageId);
         item.put("senderId", senderId);
         item.put("senderName", senderName);
         item.put("message", message);
+        item.put("type", type);
         item.put("createdAt", LocalDateTime.now().withNano(0).toString());
+        if (!replyToId.isEmpty()) item.put("replyToId", replyToId);
+        Path newImageFile = null;
+        if (type.equals("image")) {
+            Path directory = DATA.resolve("chat-media");
+            String extension = mediaType.equals("image/png") ? ".png" : ".jpg";
+            newImageFile = directory.resolve(messageId + extension);
+            Files.createDirectories(directory);
+            Files.write(newImageFile, imageBytes);
+            item.put("mediaType", mediaType);
+        }
         messages.add(item);
-        if (messages.size() > 1000) messages = new ArrayList<>(messages.subList(messages.size() - 1000, messages.size()));
-        writeStore("chat", messages);
-        json(exchange, 201, item);
+        List<Object> removed = new ArrayList<>();
+        if (messages.size() > 1000) {
+            removed.addAll(messages.subList(0, messages.size() - 1000));
+            messages = new ArrayList<>(messages.subList(messages.size() - 1000, messages.size()));
+        }
+        try {
+            writeStore("chat", messages);
+        } catch (IOException error) {
+            if (newImageFile != null) Files.deleteIfExists(newImageFile);
+            throw error;
+        }
+        for (Object old : removed) removeChatImage(old);
+        Map<String, Object> response = new LinkedHashMap<>(item);
+        if (type.equals("image")) response.put("imageUrl", "/api/member/chat/media/" + messageId);
+        json(exchange, 201, response);
+    }
+
+    private static void validateChatImage(byte[] bytes, String mediaType) {
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            if (input == null) throw new BadRequest(400, "Faili la picha si sahihi.");
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw new BadRequest(400, "Faili la picha si sahihi.");
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                String format = reader.getFormatName();
+                boolean matches = mediaType.equals("image/jpeg") ? format.equalsIgnoreCase("jpeg") || format.equalsIgnoreCase("jpg") : format.equalsIgnoreCase("png");
+                int width = reader.getWidth(0), height = reader.getHeight(0);
+                if (!matches || width < 1 || height < 1 || width > 4000 || height > 4000 || (long) width * height > 8_000_000) {
+                    throw new BadRequest(400, "Vipimo au aina ya picha hairuhusiwi.");
+                }
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException error) {
+            throw new BadRequest(400, "Picha haiwezi kusomwa.");
+        }
+    }
+
+    private static void serveChatImage(HttpExchange exchange, String messageId, String memberId) throws IOException {
+        if (!messageId.matches("[a-f0-9]{32}")) {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+            return;
+        }
+        for (Object value : readStore("chat")) {
+            if (!(value instanceof Map<?, ?> message) || !messageId.equals(message.get("id"))) continue;
+            if (Boolean.TRUE.equals(message.get("deleted"))) break;
+            if (message.get("hiddenFor") instanceof List<?> hidden && hidden.contains(memberId)) break;
+            String mediaType = String.valueOf(message.get("mediaType"));
+            String extension = mediaType.equals("image/png") ? ".png" : mediaType.equals("image/jpeg") ? ".jpg" : "";
+            if (extension.isEmpty()) break;
+            Path imageFile = DATA.resolve("chat-media").resolve(messageId + extension);
+            if (!Files.isRegularFile(imageFile)) break;
+            byte[] bytes = Files.readAllBytes(imageFile);
+            exchange.getResponseHeaders().set("Content-Type", mediaType);
+            exchange.getResponseHeaders().set("Cache-Control", "private, no-store");
+            exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+            return;
+        }
+        exchange.sendResponseHeaders(404, -1);
+        exchange.close();
+    }
+
+    private static void editChatMessage(HttpExchange exchange, Map<String, String> fields, String memberId) throws IOException {
+        String id = field(fields, "id"), message = field(fields, "message");
+        if (id.isEmpty() || message.isEmpty() || message.length() > 2000) throw new BadRequest(400, "Ujumbe lazima uwe na herufi 1 hadi 2000.");
+        List<Object> messages = readStore("chat");
+        for (Object value : messages) {
+            if (!(value instanceof Map<?, ?> item) || !id.equals(item.get("id"))) continue;
+            if (!memberId.equals(item.get("senderId"))) throw new BadRequest(403, "Unaweza kuhariri ujumbe wako pekee.");
+            if (Boolean.TRUE.equals(item.get("deleted")) || !"text".equals(item.get("type"))) throw new BadRequest(400, "Ujumbe huu hauwezi kuhaririwa.");
+            Map<String, Object> mutable = (Map<String, Object>) item;
+            mutable.put("message", message);
+            mutable.put("editedAt", LocalDateTime.now().withNano(0).toString());
+            writeStore("chat", messages);
+            json(exchange, 200, Map.of("message", "Ujumbe umehaririwa."));
+            return;
+        }
+        throw new BadRequest(404, "Ujumbe haujapatikana.");
+    }
+
+    private static void deleteChatMessage(HttpExchange exchange, Map<String, String> fields, String memberId) throws IOException {
+        String id = field(fields, "id"), scope = field(fields, "scope");
+        if (id.isEmpty() || !List.of("me", "all").contains(scope)) throw new BadRequest(400, "Chaguo la kufuta si sahihi.");
+        List<Object> messages = readStore("chat");
+        for (Object value : messages) {
+            if (!(value instanceof Map<?, ?> item) || !id.equals(item.get("id"))) continue;
+            if (Boolean.TRUE.equals(item.get("deleted"))) throw new BadRequest(404, "Ujumbe huu umefutwa tayari.");
+            Map<String, Object> mutable = (Map<String, Object>) item;
+            Map<String, Object> imageForDeletion = new LinkedHashMap<>(mutable);
+            if (scope.equals("all")) {
+                if (!memberId.equals(item.get("senderId"))) throw new BadRequest(403, "Unaweza kufuta kwa wote ujumbe wako pekee.");
+                mutable.put("deleted", true);
+                mutable.put("message", "");
+                mutable.remove("replyToId");
+                mutable.remove("mediaType");
+                mutable.put("type", "deleted");
+            } else {
+                List<Object> hidden = item.get("hiddenFor") instanceof List<?> existing ? new ArrayList<>(existing) : new ArrayList<>();
+                if (!hidden.contains(memberId)) hidden.add(memberId);
+                mutable.put("hiddenFor", hidden);
+            }
+            writeStore("chat", messages);
+            if (scope.equals("all")) removeChatImage(imageForDeletion);
+            json(exchange, 200, Map.of("message", "Ujumbe umefutwa."));
+            return;
+        }
+        throw new BadRequest(404, "Ujumbe haujapatikana.");
+    }
+
+    private static void removeChatImage(Object value) throws IOException {
+        if (!(value instanceof Map<?, ?> message)) return;
+        String id = String.valueOf(message.get("id"));
+        String mediaType = String.valueOf(message.get("mediaType"));
+        String extension = mediaType.equals("image/png") ? ".png" : mediaType.equals("image/jpeg") ? ".jpg" : "";
+        if (!extension.isEmpty() && id.matches("[a-f0-9]{32}")) Files.deleteIfExists(DATA.resolve("chat-media").resolve(id + extension));
     }
 
     private static void changeAdminPassword(HttpExchange exchange, Map<String, String> fields) throws IOException {
@@ -500,6 +698,21 @@ public final class ChurchServer {
         exchange.sendResponseHeaders(200, exchange.getRequestMethod().equals("HEAD") ? -1 : bytes.length);
         if (!exchange.getRequestMethod().equals("HEAD")) exchange.getResponseBody().write(bytes);
         exchange.close();
+    }
+
+    private static Map<String, String> chatFields(HttpExchange exchange) throws IOException {
+        byte[] bytes = exchange.getRequestBody().readNBytes(MAX_CHAT_BODY + 1);
+        if (bytes.length > MAX_CHAT_BODY) throw new BadRequest(413, "Picha au ujumbe umevuka ukubwa unaoruhusiwa.");
+        Map<String, String> fields = new LinkedHashMap<>();
+        String raw = new String(bytes, StandardCharsets.UTF_8);
+        for (String pair : raw.split("&")) {
+            if (pair.isEmpty()) continue;
+            int split = pair.indexOf('=');
+            String key = split < 0 ? pair : pair.substring(0, split);
+            String value = split < 0 ? "" : pair.substring(split + 1);
+            fields.put(URLDecoder.decode(key, StandardCharsets.UTF_8), URLDecoder.decode(value, StandardCharsets.UTF_8).trim());
+        }
+        return fields;
     }
 
     private static Map<String, String> formFields(HttpExchange exchange) throws IOException {

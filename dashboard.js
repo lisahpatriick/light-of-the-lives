@@ -3,6 +3,13 @@ let member = null;
 let serviceRefreshTimer = null;
 let chatRefreshTimer = null;
 let renderedChatIds = "";
+let currentChatMessages = [];
+let replyToMessageId = "";
+let editingMessageId = "";
+let deletingMessageId = "";
+let activePhoneNumber = "";
+let selectedImageData = "";
+let selectedSticker = "";
 try {
   member = JSON.parse(sessionStorage.getItem("churchMember") || "null");
 } catch (error) {
@@ -192,37 +199,368 @@ function showView(name) {
 
 async function loadChat() {
   const messages = await fetchJson("/api/member/chat", { cache: "no-store" });
-  const ids = messages.map((item) => item.id).join(",");
+  const ids = JSON.stringify(messages);
   if (ids === renderedChatIds) return;
 
   const list = document.getElementById("chatMessages");
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 50;
   list.replaceChildren();
+  currentChatMessages = messages;
   if (!messages.length) {
     const empty = document.createElement("p");
     empty.className = "empty-card";
     empty.textContent = "Bado hakuna ujumbe. Anza mazungumzo na waumini wenzako.";
     list.append(empty);
   } else {
-    messages.forEach((item) => {
-      const card = document.createElement("article");
-      card.className = `chat-message${item.senderId === member.id ? " is-mine" : ""}`;
-      const header = document.createElement("header");
-      const name = document.createElement("strong");
-      name.textContent = item.senderId === member.id ? "Wewe" : item.senderName;
-      const time = document.createElement("time");
-      time.textContent = new Intl.DateTimeFormat("sw-TZ", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.createdAt));
-      const body = document.createElement("p");
-      body.textContent = item.message;
-      header.append(name, time);
-      card.append(header, body);
-      list.append(card);
-    });
+    messages.forEach((item) => list.append(renderChatMessage(item)));
     if (atBottom || !renderedChatIds) list.scrollTop = list.scrollHeight;
   }
   renderedChatIds = ids;
   setStatus(document.getElementById("chatStatus"), "");
 }
+
+function renderChatMessage(item) {
+  const own = item.senderId === member.id;
+  const card = document.createElement("article");
+  card.className = `chat-message${own ? " is-mine" : ""}`;
+  card.dataset.messageId = item.id;
+
+  const header = document.createElement("header");
+  const name = document.createElement("strong");
+  name.textContent = own ? "Wewe" : item.senderName;
+  const time = document.createElement("time");
+  time.textContent = new Intl.DateTimeFormat("sw-TZ", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.createdAt));
+  if (item.editedAt) time.textContent += " · imehaririwa";
+  header.append(name, time);
+  card.append(header);
+
+  if (item.replyToId) {
+    const original = currentChatMessages.find((message) => message.id === item.replyToId);
+    const quote = document.createElement("div");
+    quote.className = "chat-reply-preview";
+    const quoteName = document.createElement("strong");
+    quoteName.textContent = original ? original.senderName : "Ujumbe uliojibiwa";
+    const quoteText = document.createElement("span");
+    quoteText.textContent = original?.deleted ? "Ujumbe ulifutwa" : original?.message || (original?.type === "image" ? "Picha" : "Ujumbe");
+    quote.append(quoteName, quoteText);
+    card.append(quote);
+  }
+
+  if (item.deleted) {
+    const body = document.createElement("p");
+    body.textContent = "Ujumbe huu ulifutwa.";
+    body.className = "chat-deleted-message";
+    card.append(body);
+  } else if (item.type === "image" && item.imageUrl) {
+    const image = document.createElement("img");
+    image.className = "chat-message-image";
+    image.src = item.imageUrl;
+    image.alt = "Picha iliyotumwa na " + item.senderName;
+    image.loading = "lazy";
+    card.append(image);
+    if (item.message) {
+      const caption = document.createElement("p");
+      appendChatText(caption, item.message);
+      card.append(caption);
+    }
+  } else if (item.type === "sticker") {
+    const sticker = document.createElement("span");
+    sticker.className = "chat-sticker";
+    sticker.textContent = item.message;
+    card.append(sticker);
+  } else if (item.message) {
+    const body = document.createElement("p");
+    appendChatText(body, item.message);
+    card.append(body);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "chat-message-actions";
+  const addAction = (label, handler) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      handler();
+    });
+    actions.append(button);
+  };
+  addAction("Jibu", () => setChatReply(item));
+  addAction("Nakili", () => copyChatMessage(item));
+  if (own && !item.deleted && item.type === "text") addAction("Hariri", () => editChatMessage(item));
+  if (!item.deleted) {
+    addAction("Futa kwangu", () => deleteChatMessage(item.id, "me"));
+    if (own) addAction("Futa kwa wote", () => showChatDeleteDialog(item.id, true));
+  }
+  card.append(actions);
+  card.addEventListener("click", (event) => {
+    if (!event.target.closest("button, a")) setChatReply(item);
+  });
+  return card;
+}
+
+function appendChatText(element, text) {
+  const phonePattern = /(?:\+?\d[\d\s().-]{5,}\d)/g;
+  let position = 0;
+  for (const match of text.matchAll(phonePattern)) {
+    const value = match[0];
+    if (value.replace(/\D/g, "").length < 7) continue;
+    const start = match.index;
+    element.append(document.createTextNode(text.slice(position, start)));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chat-phone-link";
+    button.textContent = value;
+    button.addEventListener("click", () => showPhoneActions(value));
+    element.append(button);
+    position = start + value.length;
+  }
+  element.append(document.createTextNode(text.slice(position)));
+}
+
+function setChatReply(item) {
+  editingMessageId = "";
+  document.getElementById("chatEmojiButton").disabled = false;
+  document.getElementById("chatStickerButton").disabled = false;
+  document.getElementById("chatPhotoButton").disabled = false;
+  document.getElementById("chatEmojiPicker").hidden = true;
+  document.getElementById("chatStickerPicker").hidden = true;
+  document.getElementById("chatEmojiButton").setAttribute("aria-expanded", "false");
+  document.getElementById("chatStickerButton").setAttribute("aria-expanded", "false");
+  replyToMessageId = item.id;
+  selectedSticker = "";
+  document.getElementById("chatMessage").value = "";
+  showComposerNotice(`Unajibu ${item.senderName}: ${(item.message || "Picha").slice(0, 100)}`);
+  document.getElementById("chatSendButton").textContent = "Tuma";
+  document.getElementById("chatMessage").focus();
+}
+
+function editChatMessage(item) {
+  replyToMessageId = "";
+  editingMessageId = item.id;
+  selectedSticker = "";
+  selectedImageData = "";
+  document.getElementById("chatAttachmentPreview").hidden = true;
+  document.getElementById("chatAttachmentImage").removeAttribute("src");
+  document.getElementById("chatEmojiPicker").hidden = true;
+  document.getElementById("chatStickerPicker").hidden = true;
+  document.getElementById("chatEmojiButton").disabled = true;
+  document.getElementById("chatStickerButton").disabled = true;
+  document.getElementById("chatPhotoButton").disabled = true;
+  document.getElementById("chatMessage").value = item.message;
+  showComposerNotice("Hariri ujumbe wako kisha bonyeza Hifadhi.");
+  document.getElementById("chatSendButton").textContent = "Hifadhi";
+  document.getElementById("chatMessage").focus();
+}
+
+function showComposerNotice(text) {
+  const notice = document.getElementById("chatComposerNotice");
+  document.getElementById("chatComposerNoticeText").textContent = text;
+  notice.hidden = false;
+}
+
+function clearComposerAction() {
+  replyToMessageId = "";
+  editingMessageId = "";
+  document.getElementById("chatEmojiButton").disabled = false;
+  document.getElementById("chatStickerButton").disabled = false;
+  document.getElementById("chatPhotoButton").disabled = false;
+  selectedSticker = "";
+  document.getElementById("chatComposerNotice").hidden = true;
+  document.getElementById("chatSendButton").textContent = "Tuma";
+  document.getElementById("chatMessage").value = "";
+  document.getElementById("chatMessage").focus();
+}
+
+async function copyChatMessage(item) {
+  const text = item.message || (item.type === "image" ? "Picha" : "Stika");
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus(document.getElementById("chatStatus"), "Ujumbe umenakiliwa.");
+  } catch {
+    const temporary = document.createElement("textarea");
+    temporary.value = text;
+    temporary.style.position = "fixed";
+    temporary.style.opacity = "0";
+    document.body.append(temporary);
+    temporary.select();
+    const copied = document.execCommand("copy");
+    temporary.remove();
+    if (!copied) {
+      setStatus(document.getElementById("chatStatus"), "Ujumbe haukuweza kunakiliwa.", true);
+      return;
+    }
+    setStatus(document.getElementById("chatStatus"), "Ujumbe umenakiliwa.");
+  }
+}
+
+function showChatDeleteDialog(id, canDeleteForAll) {
+  deletingMessageId = id;
+  document.getElementById("chatDeleteForAll").hidden = !canDeleteForAll;
+  document.getElementById("chatDeleteDialog").showModal();
+}
+
+async function deleteChatMessage(id, scope) {
+  try {
+    await fetchJson("/api/member/chat/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams({ id, scope })
+    });
+    renderedChatIds = "";
+    await loadChat();
+  } catch (error) {
+    handleChatError(error);
+  }
+}
+
+function showPhoneActions(phone) {
+  activePhoneNumber = phone;
+  document.getElementById("chatPhoneNumber").textContent = phone;
+  document.getElementById("chatPhoneDialog").showModal();
+}
+
+function insertAtCursor(value) {
+  const input = document.getElementById("chatMessage");
+  selectedSticker = "";
+  input.setRangeText(value, input.selectionStart, input.selectionEnd, "end");
+  input.focus();
+}
+
+const chatEmojis = ["😀", "😂", "🥰", "😊", "🙏", "❤️", "👍", "👏", "🙌", "🎉", "✨", "💐", "😢", "🤔", "🔥", "💯", "☀️", "🌹", "🕊️", "💪", "😁", "😍", "😭", "🤗"];
+const chatStickers = ["🙏🏽", "❤️", "😂", "🥰", "👏🏽", "🙌🏽", "🌹", "🕊️", "✨", "🎉", "😊", "💐"];
+
+function setupChatPickers() {
+  const emojiPicker = document.getElementById("chatEmojiPicker");
+  const stickerPicker = document.getElementById("chatStickerPicker");
+  chatEmojis.forEach((emoji) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = emoji;
+    button.setAttribute("aria-label", emoji);
+    button.addEventListener("click", () => insertAtCursor(emoji));
+    emojiPicker.append(button);
+  });
+  chatStickers.forEach((sticker) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = sticker;
+    button.setAttribute("aria-label", `Tuma stika ${sticker}`);
+    button.addEventListener("click", () => {
+      selectedSticker = sticker;
+      selectedImageData = "";
+      document.getElementById("chatAttachmentPreview").hidden = true;
+      document.getElementById("chatAttachmentImage").removeAttribute("src");
+      document.getElementById("chatMessage").value = sticker;
+      showComposerNotice("Stika imechaguliwa. Bonyeza Tuma kuituma.");
+      stickerPicker.hidden = true;
+      document.getElementById("chatStickerButton").setAttribute("aria-expanded", "false");
+      document.getElementById("chatMessage").focus();
+    });
+    stickerPicker.append(button);
+  });
+
+  document.getElementById("chatEmojiButton").addEventListener("click", (event) => {
+    const open = emojiPicker.hidden;
+    emojiPicker.hidden = !open;
+    stickerPicker.hidden = true;
+    event.currentTarget.setAttribute("aria-expanded", String(open));
+    document.getElementById("chatStickerButton").setAttribute("aria-expanded", "false");
+  });
+  document.getElementById("chatStickerButton").addEventListener("click", (event) => {
+    const open = stickerPicker.hidden;
+    stickerPicker.hidden = !open;
+    emojiPicker.hidden = true;
+    event.currentTarget.setAttribute("aria-expanded", String(open));
+    document.getElementById("chatEmojiButton").setAttribute("aria-expanded", "false");
+  });
+}
+
+async function prepareChatImage(file) {
+  if (!file || !file.type.startsWith("image/")) throw new Error("Chagua faili la picha.");
+  if (file.size > 12_000_000) throw new Error("Picha ni kubwa mno. Chagua picha isiyozidi MB 12.");
+  if (!window.createImageBitmap) throw new Error("Kivinjari hiki hakiwezi kupunguza ukubwa wa picha.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / bitmap.width, 1280 / bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  let blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.72));
+  if (!blob) throw new Error("Picha haikuweza kutayarishwa.");
+  if (blob.size > 200_000) blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.48));
+  if (!blob || blob.size > 200_000) throw new Error("Picha imebaki kubwa. Tafadhali chagua picha ndogo zaidi.");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Picha haikuweza kusomwa."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function attachChatImage(file) {
+  try {
+    selectedImageData = await prepareChatImage(file);
+    selectedSticker = "";
+    document.getElementById("chatAttachmentImage").src = selectedImageData;
+    document.getElementById("chatAttachmentPreview").hidden = false;
+    document.getElementById("chatMessage").focus();
+    setStatus(document.getElementById("chatStatus"), "Picha iko tayari kutumwa.");
+  } catch (error) {
+    setStatus(document.getElementById("chatStatus"), error.message, true);
+  }
+}
+
+setupChatPickers();
+document.getElementById("chatPhotoButton").addEventListener("click", () => document.getElementById("chatPhotoInput").click());
+document.getElementById("chatPhotoInput").addEventListener("change", (event) => {
+  const [file] = event.currentTarget.files;
+  if (file) attachChatImage(file);
+  event.currentTarget.value = "";
+});
+document.getElementById("chatRemoveAttachment").addEventListener("click", () => {
+  selectedImageData = "";
+  document.getElementById("chatAttachmentPreview").hidden = true;
+  document.getElementById("chatAttachmentImage").removeAttribute("src");
+});
+document.getElementById("chatCancelAction").addEventListener("click", clearComposerAction);
+document.getElementById("chatMessage").addEventListener("input", () => {
+  selectedSticker = "";
+});
+document.getElementById("chatMessage").addEventListener("paste", (event) => {
+  const image = [...(event.clipboardData?.items || [])].find((item) => item.type.startsWith("image/"));
+  if (!image) return;
+  event.preventDefault();
+  attachChatImage(image.getAsFile());
+});
+
+document.querySelectorAll("[data-phone-action]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const digits = activePhoneNumber.replace(/\D/g, "");
+    if (digits.length < 7) return;
+    const internationalDigits = digits.startsWith("0") && digits.length === 10 ? `255${digits.slice(1)}` : digits;
+    const href = {
+      chat: `https://t.me/+${internationalDigits}`,
+      call: `tel:${activePhoneNumber.replace(/[^\d+]/g, "")}`,
+      whatsapp: `https://wa.me/${internationalDigits}`,
+      sms: `sms:${activePhoneNumber.replace(/[^\d+]/g, "")}`
+    }[button.dataset.phoneAction];
+    document.getElementById("chatPhoneDialog").close();
+    if (href.startsWith("https://")) window.open(href, "_blank", "noopener,noreferrer");
+    else window.location.href = href;
+  });
+});
+
+document.querySelectorAll("[data-delete-scope]").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const dialog = document.getElementById("chatDeleteDialog");
+    dialog.close();
+    await deleteChatMessage(deletingMessageId, button.dataset.deleteScope);
+    deletingMessageId = "";
+  });
+});
 
 function handleChatError(error) {
   if (handleMemberSessionError(error)) return;
@@ -232,21 +570,46 @@ function handleChatError(error) {
 document.getElementById("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  const message = form.elements.message.value.trim();
-  if (!message) return;
+  const message = selectedSticker || form.elements.message.value.trim();
+  if (!message && !selectedImageData) return;
   const submit = form.querySelector('button[type="submit"]');
   submit.disabled = true;
   setStatus(document.getElementById("chatStatus"), "Inatuma ujumbe...");
   try {
-    await fetchJson("/api/member/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-      body: new URLSearchParams({ message })
-    });
+    if (editingMessageId) {
+      await fetchJson("/api/member/chat/edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: new URLSearchParams({ id: editingMessageId, message })
+      });
+    } else {
+      await fetchJson("/api/member/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: new URLSearchParams({
+          message,
+          type: selectedSticker ? "sticker" : selectedImageData ? "image" : "text",
+          imageData: selectedImageData,
+          replyToId: replyToMessageId
+        })
+      });
+    }
     form.reset();
+    selectedImageData = "";
+    selectedSticker = "";
+    replyToMessageId = "";
+    editingMessageId = "";
+    document.getElementById("chatEmojiButton").disabled = false;
+    document.getElementById("chatStickerButton").disabled = false;
+    document.getElementById("chatPhotoButton").disabled = false;
+    document.getElementById("chatAttachmentPreview").hidden = true;
+    document.getElementById("chatComposerNotice").hidden = true;
+    document.getElementById("chatSendButton").textContent = "Tuma";
+    document.getElementById("chatEmojiPicker").hidden = true;
+    document.getElementById("chatStickerPicker").hidden = true;
     renderedChatIds = "";
     await loadChat();
-    setStatus(document.getElementById("chatStatus"), "Ujumbe umetumwa.");
+    setStatus(document.getElementById("chatStatus"), "Ujumbe umetumwa au kusasishwa.");
   } catch (error) {
     handleChatError(error);
   } finally {

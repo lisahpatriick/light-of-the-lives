@@ -83,9 +83,29 @@
         <section class="community-chat" aria-label="Mazungumzo ya waumini">
           <div class="chat-messages" id="chatMessages" aria-live="polite"><p class="empty-card">Inapakia mazungumzo...</p></div>
           <form class="chat-form" id="chatForm">
-            <label class="visually-hidden" for="chatMessage">Andika ujumbe</label>
-            <textarea id="chatMessage" name="message" rows="2" maxlength="2000" required placeholder="Andika ujumbe kwa waumini wenzako..."></textarea>
-            <button class="btn btn-primary" type="submit">Tuma</button>
+            <div class="chat-composer">
+              <div class="chat-composer-notice" id="chatComposerNotice" hidden>
+                <span id="chatComposerNoticeText"></span>
+                <button type="button" id="chatCancelAction" aria-label="Ghairi">×</button>
+              </div>
+              <div class="chat-attachment-preview" id="chatAttachmentPreview" hidden>
+                <img id="chatAttachmentImage" alt="Picha ya kutuma">
+                <button type="button" id="chatRemoveAttachment" aria-label="Ondoa picha">×</button>
+              </div>
+              <label class="visually-hidden" for="chatMessage">Andika ujumbe</label>
+              <textarea id="chatMessage" name="message" rows="2" maxlength="2000" placeholder="Andika ujumbe kwa waumini wenzako..."></textarea>
+              <div class="chat-compose-toolbar">
+                <div class="chat-compose-tools">
+                  <button type="button" class="chat-tool-button" id="chatEmojiButton" aria-label="Chagua emoji" aria-expanded="false">😊</button>
+                  <button type="button" class="chat-tool-button" id="chatStickerButton" aria-label="Chagua stika" aria-expanded="false">🎨</button>
+                  <button type="button" class="chat-tool-button" id="chatPhotoButton" aria-label="Chagua picha">📷</button>
+                  <input id="chatPhotoInput" type="file" accept="image/*" hidden>
+                </div>
+                <button class="btn btn-primary" id="chatSendButton" type="submit">Tuma</button>
+              </div>
+              <div class="chat-picker" id="chatEmojiPicker" aria-label="Emoji" hidden></div>
+              <div class="chat-picker chat-sticker-picker" id="chatStickerPicker" aria-label="Stika" hidden></div>
+            </div>
           </form>
           <p class="dashboard-status" id="chatStatus" role="status"></p>
         </section>
@@ -113,6 +133,30 @@
         </form>
       </section>
     </main>
+    <dialog class="chat-action-dialog" id="chatPhoneDialog">
+      <form method="dialog" class="chat-dialog-content">
+        <h2>Mawasiliano</h2>
+        <p id="chatPhoneNumber"></p>
+        <div class="chat-dialog-actions">
+          <button type="button" data-phone-action="chat">Chat (Telegram)</button>
+          <button type="button" data-phone-action="call">Piga simu</button>
+          <button type="button" data-phone-action="whatsapp">WhatsApp</button>
+          <button type="button" data-phone-action="sms">SMS</button>
+          <button type="submit" class="chat-dialog-cancel">Funga</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="chat-action-dialog" id="chatDeleteDialog">
+      <form method="dialog" class="chat-dialog-content">
+        <h2>Futa ujumbe</h2>
+        <p>Chagua sehemu ya kuufuta ujumbe huu.</p>
+        <div class="chat-dialog-actions">
+          <button type="button" data-delete-scope="me">Futa kwangu</button>
+          <button type="button" data-delete-scope="all" id="chatDeleteForAll">Futa kwa wote</button>
+          <button type="submit" class="chat-dialog-cancel">Ghairi</button>
+        </div>
+      </form>
+    </dialog>
   </div>
   <script src="dashboard.js"></script>
 </body>
