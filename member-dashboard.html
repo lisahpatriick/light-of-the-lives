@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
   <title>Dashibodi ya Muumini | The Light of Life</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,6 +34,7 @@
     <main class="member-content">
       <header class="member-topbar">
         <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Fungua menyu">☰</button>
+        <button class="member-chat-quick" type="button" data-open-view="chat">💬 Mazungumzo</button>
         <div>
           <span>Karibu</span>
           <strong id="memberName">Muumini</strong>
@@ -79,35 +81,58 @@
 
       <section class="dashboard-view" data-view="announcements"><div class="dashboard-heading"><div><p class="section-kicker">Habari za kanisa</p><h1>Matangazo</h1></div></div><div class="content-grid" id="announcementList"></div></section>
       <section class="dashboard-view" data-view="chat">
-        <div class="dashboard-heading"><div><p class="section-kicker">Ushirika wa waumini</p><h1>Mazungumzo</h1><p>Shiriki salamu na ujumbe na waumini wenzako.</p></div></div>
+        <div class="dashboard-heading"><div><p class="section-kicker">Ushirika wa waumini</p><h1>Mazungumzo</h1><p>Chagua kundi au muumini uanze mazungumzo.</p></div></div>
         <section class="community-chat" aria-label="Mazungumzo ya waumini">
-          <div class="chat-messages" id="chatMessages" aria-live="polite"><p class="empty-card">Inapakia mazungumzo...</p></div>
-          <form class="chat-form" id="chatForm">
-            <div class="chat-composer">
-              <div class="chat-composer-notice" id="chatComposerNotice" hidden>
-                <span id="chatComposerNoticeText"></span>
-                <button type="button" id="chatCancelAction" aria-label="Ghairi">×</button>
-              </div>
-              <div class="chat-attachment-preview" id="chatAttachmentPreview" hidden>
-                <img id="chatAttachmentImage" alt="Picha ya kutuma">
-                <button type="button" id="chatRemoveAttachment" aria-label="Ondoa picha">×</button>
-              </div>
-              <label class="visually-hidden" for="chatMessage">Andika ujumbe</label>
-              <textarea id="chatMessage" name="message" rows="2" maxlength="2000" placeholder="Andika ujumbe kwa waumini wenzako..."></textarea>
-              <div class="chat-compose-toolbar">
-                <div class="chat-compose-tools">
-                  <button type="button" class="chat-tool-button" id="chatEmojiButton" aria-label="Chagua emoji" aria-expanded="false">😊</button>
-                  <button type="button" class="chat-tool-button" id="chatStickerButton" aria-label="Chagua stika" aria-expanded="false">🎨</button>
-                  <button type="button" class="chat-tool-button" id="chatPhotoButton" aria-label="Chagua picha">📷</button>
-                  <input id="chatPhotoInput" type="file" accept="image/*" hidden>
+          <div class="chat-app">
+            <aside class="chat-list-panel" aria-label="Orodha ya mazungumzo">
+              <header class="chat-list-header">
+                <div><p>USHIRIKA</p><h2>Mazungumzo</h2></div>
+                <button type="button" id="chatNewMessage" aria-label="Tafuta muumini">＋</button>
+              </header>
+              <label class="chat-search"><span aria-hidden="true">⌕</span><span class="visually-hidden">Tafuta muumini</span><input id="chatContactSearch" type="search" placeholder="Tafuta muumini..."></label>
+              <button class="chat-contact is-active" type="button" id="chatGroupContact">
+                <span class="chat-list-avatar group-avatar" aria-hidden="true">✦</span>
+                <span class="chat-contact-copy"><strong>Waumini wote</strong><small>Gumzo la kundi</small></span>
+                <span class="chat-contact-chevron" aria-hidden="true">›</span>
+              </button>
+              <div class="chat-contact-list" id="chatContactList"><p class="chat-contact-empty">Inapakia waumini...</p></div>
+              <p class="chat-list-note">Ujumbe wa binafsi unaonekana kwako na kwa muumini uliemchagua pekee.</p>
+            </aside>
+            <div class="chat-window">
+              <header class="chat-conversation-header">
+                <span class="chat-conversation-avatar" id="chatConversationAvatar" aria-hidden="true">✦</span>
+                <div><h2 id="chatConversationTitle">Waumini wote</h2><p id="chatConversationSubtitle">Gumzo la kundi la waumini</p></div>
+                <button type="button" id="chatBackButton" aria-label="Rudi kwenye mazungumzo">‹</button>
+              </header>
+              <div class="chat-messages" id="chatMessages" aria-live="polite"><p class="empty-card">Inapakia mazungumzo...</p></div>
+              <form class="chat-form" id="chatForm">
+                <div class="chat-composer">
+                  <div class="chat-composer-notice" id="chatComposerNotice" hidden>
+                    <span id="chatComposerNoticeText"></span>
+                    <button type="button" id="chatCancelAction" aria-label="Ghairi">×</button>
+                  </div>
+                  <div class="chat-attachment-preview" id="chatAttachmentPreview" hidden>
+                    <img id="chatAttachmentImage" alt="Picha ya kutuma">
+                    <button type="button" id="chatRemoveAttachment" aria-label="Ondoa picha">×</button>
+                  </div>
+                  <label class="visually-hidden" for="chatMessage">Andika ujumbe</label>
+                  <textarea id="chatMessage" name="message" rows="2" maxlength="2000" placeholder="Andika ujumbe..."></textarea>
+                  <div class="chat-compose-toolbar">
+                    <div class="chat-compose-tools">
+                      <button type="button" class="chat-tool-button" id="chatEmojiButton" aria-label="Chagua emoji" aria-expanded="false">😊</button>
+                      <button type="button" class="chat-tool-button" id="chatStickerButton" aria-label="Chagua stika" aria-expanded="false">🎨</button>
+                      <button type="button" class="chat-tool-button" id="chatPhotoButton" aria-label="Chagua picha">📷</button>
+                      <input id="chatPhotoInput" type="file" accept="image/*" hidden>
+                    </div>
+                    <button class="btn btn-primary" id="chatSendButton" type="submit">Tuma</button>
+                  </div>
+                  <div class="chat-picker" id="chatEmojiPicker" aria-label="Emoji" hidden></div>
+                  <div class="chat-picker chat-sticker-picker" id="chatStickerPicker" aria-label="Stika" hidden></div>
                 </div>
-                <button class="btn btn-primary" id="chatSendButton" type="submit">Tuma</button>
-              </div>
-              <div class="chat-picker" id="chatEmojiPicker" aria-label="Emoji" hidden></div>
-              <div class="chat-picker chat-sticker-picker" id="chatStickerPicker" aria-label="Stika" hidden></div>
+              </form>
+              <p class="dashboard-status" id="chatStatus" role="status"></p>
             </div>
-          </form>
-          <p class="dashboard-status" id="chatStatus" role="status"></p>
+          </div>
         </section>
       </section>
       <section class="dashboard-view" data-view="services"><div class="dashboard-heading"><div><p class="section-kicker">Ratiba ya wiki</p><h1>Ibada</h1></div></div><div class="content-grid" id="serviceList"></div></section>

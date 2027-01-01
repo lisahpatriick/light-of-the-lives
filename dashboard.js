@@ -4,6 +4,8 @@ let serviceRefreshTimer = null;
 let chatRefreshTimer = null;
 let renderedChatIds = "";
 let currentChatMessages = [];
+let chatContacts = [];
+let activeChatMemberId = "";
 let replyToMessageId = "";
 let editingMessageId = "";
 let deletingMessageId = "";
@@ -192,13 +194,94 @@ function showView(name) {
     chatRefreshTimer = null;
   }
   if (name === "chat") {
-    loadChat().catch(handleChatError);
+    loadChatContacts().then(loadChat).catch(handleChatError);
     chatRefreshTimer = window.setInterval(() => loadChat().catch(handleChatError), 5000);
   }
 }
 
+async function loadChatContacts() {
+  chatContacts = await fetchJson("/api/member/contacts", { cache: "no-store" });
+  renderChatContacts(document.getElementById("chatContactSearch").value);
+}
+
+function renderChatContacts(query = "") {
+  const list = document.getElementById("chatContactList");
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filtered = chatContacts.filter((contact) => contact.fullName.toLocaleLowerCase().includes(normalizedQuery));
+  list.replaceChildren();
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "chat-contact-empty";
+    empty.textContent = normalizedQuery ? "Hakuna muumini aliyepatikana." : "Bado hakuna waumini wengine.";
+    list.append(empty);
+    return;
+  }
+  filtered.forEach((contact) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `chat-contact-item${activeChatMemberId === contact.id ? " is-active" : ""}`;
+    button.dataset.memberId = contact.id;
+    const avatar = document.createElement("span");
+    avatar.className = "chat-list-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.textContent = contact.fullName.trim().charAt(0).toLocaleUpperCase() || "M";
+    const copy = document.createElement("span");
+    copy.className = "chat-contact-copy";
+    const name = document.createElement("strong");
+    name.textContent = contact.fullName;
+    const label = document.createElement("small");
+    label.textContent = "Mazungumzo binafsi";
+    copy.append(name, label);
+    const arrow = document.createElement("span");
+    arrow.className = "chat-contact-chevron";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "›";
+    button.append(avatar, copy, arrow);
+    button.addEventListener("click", () => openDirectChat(contact.id, contact.fullName));
+    list.append(button);
+  });
+}
+
+function updateChatHeader(memberId, name = "") {
+  activeChatMemberId = memberId;
+  const title = memberId ? name : "Waumini wote";
+  document.getElementById("chatConversationTitle").textContent = title;
+  document.getElementById("chatConversationSubtitle").textContent = memberId ? "Mazungumzo binafsi" : "Gumzo la kundi la waumini";
+  const avatar = document.getElementById("chatConversationAvatar");
+  avatar.textContent = memberId ? (name.trim().charAt(0).toLocaleUpperCase() || "M") : "✦";
+  avatar.classList.toggle("group-avatar", !memberId);
+  document.getElementById("chatGroupContact").classList.toggle("is-active", !memberId);
+  document.querySelectorAll(".chat-contact-item").forEach((item) => {
+    item.classList.toggle("is-active", item.dataset.memberId === memberId && Boolean(memberId));
+  });
+  replyToMessageId = "";
+  editingMessageId = "";
+  document.getElementById("chatComposerNotice").hidden = true;
+  document.getElementById("chatSendButton").textContent = "Tuma";
+  document.getElementById("chatEmojiButton").disabled = false;
+  document.getElementById("chatStickerButton").disabled = false;
+  document.getElementById("chatPhotoButton").disabled = false;
+  renderedChatIds = "";
+}
+
+function openDirectChat(memberId, name) {
+  if (memberId === member.id) return;
+  updateChatHeader(memberId, name);
+  renderChatContacts(document.getElementById("chatContactSearch").value);
+  loadChat().catch(handleChatError);
+}
+
+function openCommunityChat() {
+  updateChatHeader("");
+  renderChatContacts(document.getElementById("chatContactSearch").value);
+  loadChat().catch(handleChatError);
+}
+
 async function loadChat() {
-  const messages = await fetchJson("/api/member/chat", { cache: "no-store" });
+  const requestedMemberId = activeChatMemberId;
+  const query = requestedMemberId ? `?withMemberId=${encodeURIComponent(requestedMemberId)}` : "";
+  const messages = await fetchJson(`/api/member/chat${query}`, { cache: "no-store" });
+  if (requestedMemberId !== activeChatMemberId) return;
   const ids = JSON.stringify(messages);
   if (ids === renderedChatIds) return;
 
@@ -226,8 +309,14 @@ function renderChatMessage(item) {
   card.dataset.messageId = item.id;
 
   const header = document.createElement("header");
-  const name = document.createElement("strong");
+  const name = document.createElement(own ? "strong" : "button");
   name.textContent = own ? "Wewe" : item.senderName;
+  if (!own && item.senderId) {
+    name.type = "button";
+    name.className = "chat-message-author";
+    name.title = `Fungua mazungumzo binafsi na ${item.senderName}`;
+    name.addEventListener("click", () => openDirectChat(item.senderId, item.senderName));
+  }
   const time = document.createElement("time");
   time.textContent = new Intl.DateTimeFormat("sw-TZ", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.createdAt));
   if (item.editedAt) time.textContent += " · imehaririwa";
@@ -590,7 +679,8 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
           message,
           type: selectedSticker ? "sticker" : selectedImageData ? "image" : "text",
           imageData: selectedImageData,
-          replyToId: replyToMessageId
+          replyToId: replyToMessageId,
+          withMemberId: activeChatMemberId
         })
       });
     }
@@ -622,6 +712,15 @@ document.querySelectorAll(".sidebar-link").forEach((button) => {
 });
 document.querySelectorAll("[data-open-view]").forEach((button) => {
   button.addEventListener("click", () => showView(button.dataset.openView));
+});
+
+document.getElementById("chatGroupContact").addEventListener("click", openCommunityChat);
+document.getElementById("chatContactSearch").addEventListener("input", (event) => renderChatContacts(event.currentTarget.value));
+document.getElementById("chatNewMessage").addEventListener("click", () => {
+  document.getElementById("chatContactSearch").focus();
+});
+document.getElementById("chatBackButton").addEventListener("click", () => {
+  document.getElementById("chatContactSearch").focus();
 });
 
 document.getElementById("sidebarToggle").addEventListener("click", () => {
