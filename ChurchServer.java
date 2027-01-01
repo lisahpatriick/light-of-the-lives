@@ -142,6 +142,15 @@ public final class ChurchServer {
             json(exchange, 200, memberContacts(id));
             return;
         }
+        if (path.equals("/api/member/chat/conversations/delete") && method.equals("POST")) {
+            String id = memberId(exchange);
+            if (id == null) {
+                json(exchange, 401, Map.of("message", "Ingia tena kwenye akaunti yako."));
+                return;
+            }
+            deleteChatConversations(exchange, formFields(exchange), id);
+            return;
+        }
         if (path.startsWith("/api/member/chat/media/")) {
             String id = memberId(exchange);
             if (id == null) {
@@ -519,14 +528,23 @@ public final class ChurchServer {
 
     private static List<Object> memberContacts(String memberId) throws IOException {
         List<Object> contacts = new ArrayList<>();
+        List<Object> messages = readStore("chat");
         for (Object value : readStore("members")) {
             if (!(value instanceof Map<?, ?> member) || memberId.equals(member.get("id"))) continue;
             String id = String.valueOf(member.get("id") == null ? "" : member.get("id"));
             String fullName = String.valueOf(member.get("fullName") == null ? "" : member.get("fullName"));
             if (id.isBlank() || fullName.isBlank()) continue;
+            boolean hasConversation = messages.stream().anyMatch(messageValue ->
+                messageValue instanceof Map<?, ?> message
+                    && !"community".equals(chatConversationId(message))
+                    && canViewChatMessage(message, memberId)
+                    && (id.equals(message.get("senderId")) || id.equals(message.get("recipientId")))
+                    && !(message.get("hiddenFor") instanceof List<?> hidden && hidden.contains(memberId))
+            );
             Map<String, Object> contact = new LinkedHashMap<>();
             contact.put("id", id);
             contact.put("fullName", fullName);
+            contact.put("hasConversation", hasConversation);
             contacts.add(contact);
         }
         return contacts;
@@ -737,6 +755,36 @@ public final class ChurchServer {
             return;
         }
         throw new BadRequest(404, "Ujumbe haujapatikana.");
+    }
+
+    private static void deleteChatConversations(HttpExchange exchange, Map<String, String> fields, String memberId) throws IOException {
+        String rawMemberIds = field(fields, "memberIds");
+        if (rawMemberIds.isEmpty()) throw new BadRequest(400, "Chagua mazungumzo ya kufuta.");
+        String[] requestedIds = rawMemberIds.split(",");
+        if (requestedIds.length > 50) throw new BadRequest(400, "Chagua mazungumzo yasiyozidi 50 kwa mara moja.");
+        List<String> conversationIds = new ArrayList<>();
+        for (String requestedId : requestedIds) {
+            String contactId = requestedId.trim();
+            if (contactId.isEmpty()) continue;
+            String conversationId = resolveConversationId(memberId, contactId);
+            if (!conversationIds.contains(conversationId)) conversationIds.add(conversationId);
+        }
+        if (conversationIds.isEmpty()) throw new BadRequest(400, "Chagua mazungumzo ya kufuta.");
+
+        List<Object> messages = readStore("chat");
+        int hiddenCount = 0;
+        for (Object value : messages) {
+            if (!(value instanceof Map<?, ?> message)
+                || !conversationIds.contains(chatConversationId(message))
+                || !canViewChatMessage(message, memberId)
+                || message.get("hiddenFor") instanceof List<?> hidden && hidden.contains(memberId)) continue;
+            List<Object> hidden = message.get("hiddenFor") instanceof List<?> existing ? new ArrayList<>(existing) : new ArrayList<>();
+            hidden.add(memberId);
+            ((Map<String, Object>) message).put("hiddenFor", hidden);
+            hiddenCount++;
+        }
+        if (hiddenCount > 0) writeStore("chat", messages);
+        json(exchange, 200, Map.of("deletedConversations", conversationIds.size(), "message", "Mazungumzo yamefutwa kwako."));
     }
 
     private static void removeChatImage(Object value) throws IOException {

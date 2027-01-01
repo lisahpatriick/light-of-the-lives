@@ -87,9 +87,21 @@
             <aside class="chat-list-panel" aria-label="Orodha ya mazungumzo">
               <header class="chat-list-header">
                 <div><p>USHIRIKA</p><h2>Mazungumzo</h2></div>
-                <button type="button" id="chatNewMessage" aria-label="Tafuta muumini">＋</button>
+                <div class="chat-list-tools">
+                  <button type="button" id="chatNewMessage" aria-label="Anza mazungumzo mapya">＋</button>
+                  <div class="chat-overflow-wrap">
+                    <button type="button" id="chatOverflowToggle" aria-label="Chaguo za mazungumzo" aria-haspopup="menu" aria-expanded="false">⋮</button>
+                    <div class="chat-overflow-menu" id="chatOverflowMenu" role="menu" hidden>
+                      <button type="button" role="menuitem" data-chat-menu-action="profile">Wasifu wangu</button>
+                      <button type="button" role="menuitem" data-chat-menu-action="settings">Mipangilio</button>
+                      <button type="button" role="menuitem" data-chat-menu-action="select">Chagua mazungumzo</button>
+                      <button type="button" role="menuitem" id="chatDeleteSelected" data-chat-menu-action="delete" disabled>Futa yaliyochaguliwa</button>
+                    </div>
+                  </div>
+                </div>
               </header>
               <label class="chat-search"><span aria-hidden="true">⌕</span><span class="visually-hidden">Tafuta muumini</span><input id="chatContactSearch" type="search" placeholder="Tafuta muumini..."></label>
+              <p class="chat-selection-status" id="chatSelectionStatus" hidden></p>
               <button class="chat-contact is-active" type="button" id="chatGroupContact">
                 <span class="chat-list-avatar group-avatar" aria-hidden="true">✦</span>
                 <span class="chat-contact-copy"><strong>Waumini wote</strong><small>Gumzo la kundi</small></span>
@@ -193,6 +205,25 @@
           <button type="button" class="chat-dialog-cancel" id="chatForwardCancel">Ghairi</button>
         </div>
       </div>
+    </dialog>
+    <dialog class="chat-action-dialog" id="chatConversationDeleteDialog">
+      <div class="chat-dialog-content">
+        <h2>Futa mazungumzo</h2>
+        <p id="chatConversationDeleteText">Mazungumzo yatafutwa kwako pekee. Mshiriki mwingine ataendelea kuyaona.</p>
+        <p class="dashboard-status" id="chatConversationDeleteStatus" role="status"></p>
+        <div class="chat-dialog-actions">
+          <button type="button" id="chatConfirmConversationDelete">Futa kwangu</button>
+          <button type="button" class="chat-dialog-cancel" id="chatCancelConversationDelete">Ghairi</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog class="chat-action-dialog" id="memberProfileDialog">
+      <form method="dialog" class="chat-dialog-content">
+        <h2>Wasifu wangu</h2>
+        <p><strong>Jina</strong><br><span id="memberProfileName"></span></p>
+        <p><strong>Namba ya simu</strong><br><span id="memberProfilePhone"></span></p>
+        <div class="chat-dialog-actions"><button type="submit" class="chat-dialog-cancel">Funga</button></div>
+      </form>
     </dialog>
   </div>
   <script src="dashboard.js"></script>

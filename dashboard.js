@@ -6,6 +6,9 @@ let renderedChatIds = "";
 let currentChatMessages = [];
 let chatContacts = [];
 let activeChatMemberId = "";
+let showAllContacts = false;
+let chatSelectionMode = false;
+let selectedChatMemberIds = new Set();
 let replyToMessageId = "";
 let editingMessageId = "";
 let deletingMessageId = "";
@@ -208,12 +211,18 @@ async function loadChatContacts() {
 function renderChatContacts(query = "") {
   const list = document.getElementById("chatContactList");
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const filtered = chatContacts.filter((contact) => contact.fullName.toLocaleLowerCase().includes(normalizedQuery));
+  const filtered = chatContacts.filter((contact) => {
+    if (!contact.fullName.toLocaleLowerCase().includes(normalizedQuery)) return false;
+    if (chatSelectionMode) return contact.hasConversation;
+    return showAllContacts || normalizedQuery || contact.hasConversation || contact.id === activeChatMemberId;
+  });
   list.replaceChildren();
   if (!filtered.length) {
     const empty = document.createElement("p");
     empty.className = "chat-contact-empty";
-    empty.textContent = normalizedQuery ? "Hakuna muumini aliyepatikana." : "Bado hakuna waumini wengine.";
+    empty.textContent = chatSelectionMode
+      ? "Hakuna mazungumzo binafsi ya kuchagua."
+      : normalizedQuery ? "Hakuna muumini aliyepatikana." : showAllContacts ? "Bado hakuna waumini wengine." : "Bado hakuna mazungumzo binafsi.";
     list.append(empty);
     return;
   }
@@ -222,6 +231,15 @@ function renderChatContacts(query = "") {
     button.type = "button";
     button.className = `chat-contact-item${activeChatMemberId === contact.id ? " is-active" : ""}`;
     button.dataset.memberId = contact.id;
+    if (chatSelectionMode) {
+      const selected = selectedChatMemberIds.has(contact.id);
+      button.setAttribute("aria-pressed", String(selected));
+      const indicator = document.createElement("span");
+      indicator.className = "chat-select-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      indicator.textContent = selected ? "✓" : "";
+      button.append(indicator);
+    }
     const avatar = document.createElement("span");
     avatar.className = "chat-list-avatar";
     avatar.setAttribute("aria-hidden", "true");
@@ -236,11 +254,84 @@ function renderChatContacts(query = "") {
     const arrow = document.createElement("span");
     arrow.className = "chat-contact-chevron";
     arrow.setAttribute("aria-hidden", "true");
-    arrow.textContent = "›";
+    arrow.textContent = chatSelectionMode ? "" : "›";
     button.append(avatar, copy, arrow);
-    button.addEventListener("click", () => openDirectChat(contact.id, contact.fullName));
+    button.addEventListener("click", () => {
+      if (chatSelectionMode) {
+        toggleSelectedChat(contact.id);
+        return;
+      }
+      showAllContacts = false;
+      openDirectChat(contact.id, contact.fullName);
+    });
     list.append(button);
   });
+}
+
+function toggleSelectedChat(memberId) {
+  if (selectedChatMemberIds.has(memberId)) {
+    selectedChatMemberIds.delete(memberId);
+  } else if (selectedChatMemberIds.size < 50) {
+    selectedChatMemberIds.add(memberId);
+  } else {
+    setStatus(document.getElementById("chatStatus"), "Unaweza kuchagua mazungumzo 50 kwa mara moja.", true);
+  }
+  renderChatContacts(document.getElementById("chatContactSearch").value);
+  updateChatMenuState();
+}
+
+function updateChatMenuState() {
+  const deleteButton = document.getElementById("chatDeleteSelected");
+  deleteButton.disabled = selectedChatMemberIds.size === 0;
+  deleteButton.textContent = selectedChatMemberIds.size
+    ? `Futa (${selectedChatMemberIds.size})`
+    : "Futa yaliyochaguliwa";
+  document.querySelector('[data-chat-menu-action="select"]').textContent = chatSelectionMode
+    ? "Ghairi uteuzi"
+    : "Chagua mazungumzo";
+  const selectionStatus = document.getElementById("chatSelectionStatus");
+  selectionStatus.hidden = !chatSelectionMode;
+  selectionStatus.textContent = selectedChatMemberIds.size
+    ? `${selectedChatMemberIds.size} yamechaguliwa · chagua menyu kufuta`
+    : "Chagua mazungumzo binafsi ya kufuta";
+}
+
+function markChatContactActive(memberId) {
+  const contact = chatContacts.find((item) => item.id === memberId);
+  if (contact) contact.hasConversation = true;
+}
+
+function setChatSelectionMode(enabled) {
+  chatSelectionMode = enabled;
+  selectedChatMemberIds.clear();
+  showAllContacts = false;
+  updateChatMenuState();
+  renderChatContacts(document.getElementById("chatContactSearch").value);
+}
+
+function closeChatOverflowMenu() {
+  document.getElementById("chatOverflowMenu").hidden = true;
+  document.getElementById("chatOverflowToggle").setAttribute("aria-expanded", "false");
+}
+
+function openMemberProfile() {
+  document.getElementById("memberProfileName").textContent = member.fullName || "Muumini";
+  document.getElementById("memberProfilePhone").textContent = member.phone || "Haijawekwa";
+  document.getElementById("memberProfileDialog").showModal();
+}
+
+function handleChatMenuAction(action) {
+  closeChatOverflowMenu();
+  if (action === "profile") {
+    openMemberProfile();
+  } else if (action === "settings") {
+    setChatSelectionMode(false);
+    showView("settings");
+  } else if (action === "select") {
+    setChatSelectionMode(!chatSelectionMode);
+  } else if (action === "delete") {
+    showConversationDeleteDialog();
+  }
 }
 
 function updateChatHeader(memberId, name = "") {
@@ -267,12 +358,14 @@ function updateChatHeader(memberId, name = "") {
 
 function openDirectChat(memberId, name) {
   if (memberId === member.id) return;
+  if (chatSelectionMode) setChatSelectionMode(false);
   updateChatHeader(memberId, name);
   renderChatContacts(document.getElementById("chatContactSearch").value);
   loadChat().catch(handleChatError);
 }
 
 function openCommunityChat() {
+  if (chatSelectionMode) setChatSelectionMode(false);
   updateChatHeader("");
   renderChatContacts(document.getElementById("chatContactSearch").value);
   loadChat().catch(handleChatError);
@@ -574,6 +667,8 @@ async function sendChatForward() {
         withMemberId: targetId
       })
     });
+    if (targetId) markChatContactActive(targetId);
+    renderChatContacts(document.getElementById("chatContactSearch").value);
     document.getElementById("chatForwardDialog").close();
     forwardingMessage = null;
     if (targetId === activeChatMemberId) {
@@ -606,6 +701,47 @@ async function deleteChatMessage(id, scope) {
     await loadChat();
   } catch (error) {
     handleChatError(error);
+  }
+}
+
+function showConversationDeleteDialog() {
+  const count = selectedChatMemberIds.size;
+  if (!count) return;
+  const text = count === 1
+    ? "Gumzo hili litafutwa kwako pekee. Muumini mwingine ataendelea kuliona."
+    : `Mazungumzo ${count} yatafutwa kwako pekee. Waumini wengine wataendelea kuyaona.`;
+  document.getElementById("chatConversationDeleteText").textContent = text;
+  setStatus(document.getElementById("chatConversationDeleteStatus"), "");
+  document.getElementById("chatConversationDeleteDialog").showModal();
+}
+
+async function deleteSelectedConversations() {
+  const memberIds = [...selectedChatMemberIds];
+  if (!memberIds.length) return;
+  const button = document.getElementById("chatConfirmConversationDelete");
+  button.disabled = true;
+  setStatus(document.getElementById("chatConversationDeleteStatus"), "Inafuta mazungumzo...");
+  try {
+    await fetchJson("/api/member/chat/conversations/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams({ memberIds: memberIds.join(",") })
+    });
+    const currentChatDeleted = memberIds.includes(activeChatMemberId);
+    document.getElementById("chatConversationDeleteDialog").close();
+    setChatSelectionMode(false);
+    await loadChatContacts();
+    if (currentChatDeleted) {
+      updateChatHeader("");
+      renderChatContacts(document.getElementById("chatContactSearch").value);
+      await loadChat();
+    }
+    setStatus(document.getElementById("chatStatus"), "Mazungumzo yamefutwa kwako.");
+  } catch (error) {
+    if (handleMemberSessionError(error)) return;
+    setStatus(document.getElementById("chatConversationDeleteStatus"), error.message || "Mazungumzo hayakufutwa.", true);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -772,6 +908,7 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
   const form = event.currentTarget;
   const message = selectedSticker || form.elements.message.value.trim();
   if (!message && !selectedImageData) return;
+  const targetMemberId = activeChatMemberId;
   const submit = form.querySelector('button[type="submit"]');
   submit.disabled = true;
   setStatus(document.getElementById("chatStatus"), "Inatuma ujumbe...");
@@ -794,6 +931,10 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
           withMemberId: activeChatMemberId
         })
       });
+      if (targetMemberId) {
+        markChatContactActive(targetMemberId);
+        renderChatContacts(document.getElementById("chatContactSearch").value);
+      }
     }
     form.reset();
     selectedImageData = "";
@@ -828,7 +969,26 @@ document.querySelectorAll("[data-open-view]").forEach((button) => {
 document.getElementById("chatGroupContact").addEventListener("click", openCommunityChat);
 document.getElementById("chatContactSearch").addEventListener("input", (event) => renderChatContacts(event.currentTarget.value));
 document.getElementById("chatNewMessage").addEventListener("click", () => {
+  if (chatSelectionMode) setChatSelectionMode(false);
+  showAllContacts = true;
+  document.getElementById("chatContactSearch").value = "";
+  renderChatContacts("");
   document.getElementById("chatContactSearch").focus();
+});
+document.getElementById("chatOverflowToggle").addEventListener("click", (event) => {
+  const menu = document.getElementById("chatOverflowMenu");
+  menu.hidden = !menu.hidden;
+  event.currentTarget.setAttribute("aria-expanded", String(!menu.hidden));
+});
+document.querySelectorAll("[data-chat-menu-action]").forEach((button) => {
+  button.addEventListener("click", () => handleChatMenuAction(button.dataset.chatMenuAction));
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".chat-overflow-wrap")) closeChatOverflowMenu();
+});
+document.getElementById("chatConfirmConversationDelete").addEventListener("click", deleteSelectedConversations);
+document.getElementById("chatCancelConversationDelete").addEventListener("click", () => {
+  document.getElementById("chatConversationDeleteDialog").close();
 });
 document.getElementById("chatBackButton").addEventListener("click", () => {
   document.getElementById("chatContactSearch").focus();
