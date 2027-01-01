@@ -10,6 +10,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,6 +24,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
@@ -35,20 +38,18 @@ public final class ChurchServer {
     private static final int MAX_CHAT_BODY = 1_000_000;
     private static final int MAX_CHAT_IMAGE_BYTES = 200_000;
     private static final Map<String, String> MEMBER_SESSIONS = new ConcurrentHashMap<>();
+    private static final Map<String, AdminSession> ADMIN_SESSIONS = new ConcurrentHashMap<>();
+    private static final int ADMIN_PASSWORD_ITERATIONS = 210_000;
 
     public static void main(String[] args) throws Exception {
         Files.createDirectories(DATA);
         if (args.length > 0 && args[0].equals("--prepare-password")) {
-            Path key = DATA.resolve("admin.key");
-            if (!Files.exists(key)) {
-                byte[] bytes = new byte[10];
-                new SecureRandom().nextBytes(bytes);
-                StringBuilder value = new StringBuilder();
-                for (byte item : bytes) value.append(String.format("%02x", item & 0xff));
-                Files.writeString(key, value.toString(), StandardCharsets.UTF_8);
-            }
-            System.out.print(adminPassword());
+            if (adminSetupRequired()) System.out.print(prepareAdminPassword());
             return;
+        }
+        if (adminSetupRequired() && System.getenv("CHURCH_ADMIN_PASSWORD") == null
+            && !Files.exists(DATA.resolve("admin.key"))) {
+            System.out.println("Nenosiri la usanidi wa msimamizi: " + prepareAdminPassword());
         }
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", PORT), 0);
         server.createContext("/", ChurchServer::handle);
@@ -176,10 +177,50 @@ public final class ChurchServer {
             json(exchange, 200, Map.of("message", "Asante. Ujumbe wako umepokelewa.")); return;
         }
         if (!path.startsWith("/api/admin/")) { json(exchange, 404, Map.of("message", "Sehemu haijapatikana.")); return; }
-        String expected = adminPassword();
-        String supplied = exchange.getRequestHeaders().getFirst("X-Admin-Password");
-        if (expected.isEmpty() || supplied == null || !java.security.MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8))) {
-            json(exchange, 401, Map.of("message", "Nenosiri si sahihi.")); return;
+        if (path.equals("/api/admin/status") && method.equals("GET")) {
+            json(exchange, 200, Map.of("setupRequired", adminSetupRequired()));
+            return;
+        }
+        if (path.equals("/api/admin/setup") && method.equals("POST")) {
+            registerFirstAdmin(exchange, formFields(exchange));
+            return;
+        }
+        if (path.equals("/api/admin/login") && method.equals("POST")) {
+            adminLogin(exchange, formFields(exchange));
+            return;
+        }
+        if (path.equals("/api/admin/logout") && method.equals("POST")) {
+            String token = adminSessionToken(exchange);
+            if (token != null) ADMIN_SESSIONS.remove(token);
+            exchange.getResponseHeaders().add("Set-Cookie", "adminSession=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
+            json(exchange, 200, Map.of("message", "Umetoka kwenye usimamizi."));
+            return;
+        }
+        String adminId = adminSessionId(exchange);
+        Map<String, Object> admin = findAdminById(adminId);
+        if (admin == null) {
+            json(exchange, 401, Map.of("message", "Ingia tena kwenye usimamizi."));
+            return;
+        }
+        if (path.equals("/api/admin/session") && method.equals("GET")) {
+            json(exchange, 200, Map.of("admin", publicAdminAccount(admin)));
+            return;
+        }
+        if (path.equals("/api/admin/users") && method.equals("GET")) {
+            if (!"owner".equals(admin.get("role"))) {
+                json(exchange, 403, Map.of("message", "Msimamizi mkuu pekee ndiye anayeweza kuona orodha ya admin."));
+                return;
+            }
+            json(exchange, 200, publicAdminAccounts());
+            return;
+        }
+        if (path.equals("/api/admin/users/add") && method.equals("POST")) {
+            if (!"owner".equals(admin.get("role"))) {
+                json(exchange, 403, Map.of("message", "Msimamizi mkuu pekee ndiye anayeweza kuongeza admin."));
+                return;
+            }
+            addAdmin(exchange, formFields(exchange));
+            return;
         }
         if (path.equals("/api/admin/messages") && method.equals("GET")) { json(exchange, 200, readStore("messages")); return; }
         if (path.equals("/api/admin/members") && method.equals("GET")) { json(exchange, 200, readStore("members")); return; }
@@ -202,11 +243,178 @@ public final class ChurchServer {
             case "/api/admin/attendance/save" -> saveAttendance(exchange, fields);
             case "/api/admin/attendance/delete" -> deleteItem(exchange, "attendance", field(fields, "id"));
             case "/api/admin/messages/handled" -> markMessageHandled(exchange, field(fields, "id"));
-            case "/api/admin/password/change" -> changeAdminPassword(exchange, fields);
+            case "/api/admin/password/change" -> changeAdminPassword(exchange, fields, adminId);
             case "/api/admin/sms/send" -> sendSms(exchange, fields);
             default -> json(exchange, 404, Map.of("message", "Sehemu haijapatikana."));
         }
     }
+
+    private static synchronized void registerFirstAdmin(HttpExchange exchange, Map<String, String> fields) throws IOException {
+        if (!adminSetupRequired()) throw new BadRequest(409, "Usajili wa awali umefungwa tayari.");
+        String bootstrapPassword = field(fields, "bootstrapPassword");
+        String fullName = field(fields, "fullName");
+        String username = field(fields, "username");
+        String password = field(fields, "password");
+        if (bootstrapPassword.isEmpty() || bootstrapPassword.length() > 256 || fullName.isEmpty() || fullName.length() > 100
+            || !validAdminUsername(username) || password.length() < 8 || password.length() > 128) {
+            throw new BadRequest(400, "Jaza taarifa zote; jina la mtumiaji liwe herufi 3-40 na nenosiri liwe na herufi angalau 8.");
+        }
+        String expected = adminPassword();
+        if (expected.isEmpty() || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), bootstrapPassword.getBytes(StandardCharsets.UTF_8))) {
+            throw new BadRequest(401, "Nenosiri la usanidi si sahihi.");
+        }
+        if (!password.equals(field(fields, "confirmPassword"))) throw new BadRequest(400, "Nenosiri na uthibitisho wake havifanani.");
+
+        List<Object> accounts = readStore("admin-users");
+        if (!accounts.isEmpty()) throw new BadRequest(409, "Msimamizi mkuu tayari amesajiliwa.");
+        accounts.add(newAdminAccount(fullName, username, password, "owner"));
+        writeStore("admin-users", accounts);
+        Files.createDirectories(DATA);
+        Files.writeString(DATA.resolve("admin.setup-complete"), LocalDateTime.now().withNano(0).toString(), StandardCharsets.UTF_8);
+        json(exchange, 200, Map.of("message", "Usajili wa awali umekamilika. Ingia kwa jina la mtumiaji na nenosiri uliloweka."));
+    }
+
+    private static void adminLogin(HttpExchange exchange, Map<String, String> fields) throws IOException {
+        if (adminSetupRequired()) throw new BadRequest(409, "Sajili kwanza msimamizi mkuu kwa kutumia nenosiri la usanidi.");
+        String username = field(fields, "username");
+        String password = field(fields, "password");
+        if (username.isEmpty() || password.isEmpty() || password.length() > 128) throw new BadRequest(400, "Weka jina la mtumiaji na nenosiri sahihi.");
+        for (Object value : readStore("admin-users")) {
+            if (!(value instanceof Map<?, ?> account)) continue;
+            String savedUsername = String.valueOf(account.get("username") == null ? "" : account.get("username"));
+            if (savedUsername.equalsIgnoreCase(username) && verifyAdminPassword(password, account)) {
+                String id = String.valueOf(account.get("id"));
+                issueAdminSession(exchange, id);
+                json(exchange, 200, Map.of("admin", publicAdminAccount(account)));
+                return;
+            }
+        }
+        throw new BadRequest(401, "Jina la mtumiaji au nenosiri si sahihi.");
+    }
+
+    private static synchronized void addAdmin(HttpExchange exchange, Map<String, String> fields) throws IOException {
+        String fullName = field(fields, "fullName");
+        String username = field(fields, "username");
+        String password = field(fields, "password");
+        if (fullName.isEmpty() || fullName.length() > 100 || !validAdminUsername(username) || password.length() < 8 || password.length() > 128) {
+            throw new BadRequest(400, "Jaza taarifa zote; jina la mtumiaji liwe herufi 3-40 na nenosiri liwe na herufi angalau 8.");
+        }
+        if (!password.equals(field(fields, "confirmPassword"))) throw new BadRequest(400, "Nenosiri na uthibitisho wake havifanani.");
+        List<Object> accounts = readStore("admin-users");
+        if (accounts.stream().anyMatch(value -> value instanceof Map<?, ?> account
+            && String.valueOf(account.get("username")).equalsIgnoreCase(username))) {
+            throw new BadRequest(409, "Jina hili la mtumiaji tayari limetumika.");
+        }
+        accounts.add(newAdminAccount(fullName, username, password, "admin"));
+        writeStore("admin-users", accounts);
+        json(exchange, 200, Map.of("message", "Admin mpya ameongezwa."));
+    }
+
+    private static boolean validAdminUsername(String username) {
+        return username.matches("[A-Za-z0-9._-]{3,40}");
+    }
+
+    private static Map<String, Object> newAdminAccount(String fullName, String username, String password, String role) {
+        Map<String, Object> account = new LinkedHashMap<>();
+        account.put("id", newId());
+        account.put("fullName", fullName);
+        account.put("username", username);
+        account.put("role", role);
+        setAdminPassword(account, password);
+        account.put("createdAt", LocalDateTime.now().withNano(0).toString());
+        return account;
+    }
+
+    private static void setAdminPassword(Map<String, Object> account, String password) {
+        byte[] salt = new byte[16];
+        new SecureRandom().nextBytes(salt);
+        account.put("passwordSalt", Base64.getEncoder().encodeToString(salt));
+        account.put("passwordIterations", ADMIN_PASSWORD_ITERATIONS);
+        account.put("passwordHash", deriveAdminPasswordHash(password, salt, ADMIN_PASSWORD_ITERATIONS));
+    }
+
+    private static String deriveAdminPasswordHash(String password, byte[] salt, int iterations) {
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, iterations, 256);
+        try {
+            byte[] hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            return Base64.getEncoder().encodeToString(hash);
+        } catch (GeneralSecurityException error) {
+            throw new IllegalStateException("Haikuwezekana kulinda nenosiri la admin.", error);
+        } finally {
+            spec.clearPassword();
+        }
+    }
+
+    private static boolean verifyAdminPassword(String password, Map<?, ?> account) {
+        try {
+            byte[] salt = Base64.getDecoder().decode(String.valueOf(account.get("passwordSalt")));
+            byte[] expected = Base64.getDecoder().decode(String.valueOf(account.get("passwordHash")));
+            int iterations = account.get("passwordIterations") instanceof Number value
+                ? value.intValue() : ADMIN_PASSWORD_ITERATIONS;
+            if (iterations < 100_000 || iterations > 1_000_000) return false;
+            byte[] actual = Base64.getDecoder().decode(deriveAdminPasswordHash(password, salt, iterations));
+            return MessageDigest.isEqual(expected, actual);
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
+    }
+
+    private static Map<String, Object> findAdminById(String id) throws IOException {
+        if (id == null) return null;
+        for (Object value : readStore("admin-users")) {
+            if (value instanceof Map<?, ?> account && id.equals(account.get("id"))) {
+                Map<String, Object> result = new LinkedHashMap<>();
+                account.forEach((key, item) -> result.put(String.valueOf(key), item));
+                return result;
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, Object> publicAdminAccount(Map<?, ?> account) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", account.get("id"));
+        result.put("fullName", account.get("fullName"));
+        result.put("username", account.get("username"));
+        result.put("role", account.get("role"));
+        result.put("createdAt", account.get("createdAt"));
+        return result;
+    }
+
+    private static List<Object> publicAdminAccounts() throws IOException {
+        List<Object> result = new ArrayList<>();
+        for (Object value : readStore("admin-users")) {
+            if (value instanceof Map<?, ?> account) result.add(publicAdminAccount(account));
+        }
+        return result;
+    }
+
+    private static String adminSessionId(HttpExchange exchange) throws IOException {
+        String token = adminSessionToken(exchange);
+        if (token == null) return null;
+        AdminSession session = ADMIN_SESSIONS.get(token);
+        if (session == null) return null;
+        if (session.expiresAt() < System.currentTimeMillis() || findAdminById(session.adminId()) == null) {
+            ADMIN_SESSIONS.remove(token);
+            return null;
+        }
+        return session.adminId();
+    }
+
+    private static String adminSessionToken(HttpExchange exchange) {
+        return cookieToken(exchange, "adminSession");
+    }
+
+    private static void issueAdminSession(HttpExchange exchange, String adminId) {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        long expiresAt = System.currentTimeMillis() + 8L * 60 * 60 * 1000;
+        ADMIN_SESSIONS.put(token, new AdminSession(adminId, expiresAt));
+        exchange.getResponseHeaders().add("Set-Cookie", "adminSession=" + token + "; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict");
+    }
+
+    private record AdminSession(String adminId, long expiresAt) {}
 
     private static void memberLogin(HttpExchange exchange, Map<String, String> fields) throws IOException {
         String phone = field(fields, "phone"), password = field(fields, "password");
@@ -492,13 +700,23 @@ public final class ChurchServer {
         if (!extension.isEmpty() && id.matches("[a-f0-9]{32}")) Files.deleteIfExists(DATA.resolve("chat-media").resolve(id + extension));
     }
 
-    private static void changeAdminPassword(HttpExchange exchange, Map<String, String> fields) throws IOException {
-        if (System.getenv("CHURCH_ADMIN_PASSWORD") != null) throw new BadRequest(400, "Nenosiri linadhibitiwa na CHURCH_ADMIN_PASSWORD; badilisha ndani ya mazingira ya seva.");
+    private static synchronized void changeAdminPassword(HttpExchange exchange, Map<String, String> fields, String adminId) throws IOException {
         String oldPassword = field(fields, "oldPassword"), password = field(fields, "password");
-        if (password.length() < 8) throw new BadRequest(400, "Nenosiri jipya lazima liwe na herufi angalau 8.");
-        if (!adminPassword().equals(oldPassword)) throw new BadRequest(401, "Nenosiri la zamani si sahihi.");
-        Files.writeString(DATA.resolve("admin.key"), password, StandardCharsets.UTF_8);
-        json(exchange, 200, Map.of("message", "Nenosiri la msimamizi limebadilishwa."));
+        if (password.length() < 8 || password.length() > 128) throw new BadRequest(400, "Nenosiri jipya liwe na herufi 8 hadi 128.");
+        List<Object> accounts = readStore("admin-users");
+        for (int index = 0; index < accounts.size(); index++) {
+            Object value = accounts.get(index);
+            if (!(value instanceof Map<?, ?> saved) || !adminId.equals(saved.get("id"))) continue;
+            if (!verifyAdminPassword(oldPassword, saved)) throw new BadRequest(401, "Nenosiri la zamani si sahihi.");
+            Map<String, Object> account = new LinkedHashMap<>();
+            saved.forEach((key, item) -> account.put(String.valueOf(key), item));
+            setAdminPassword(account, password);
+            accounts.set(index, account);
+            writeStore("admin-users", accounts);
+            json(exchange, 200, Map.of("message", "Nenosiri la msimamizi limebadilishwa."));
+            return;
+        }
+        throw new BadRequest(401, "Akaunti ya msimamizi haipo. Ingia tena.");
     }
 
     private static void saveAnnouncement(HttpExchange exchange, Map<String, String> fields) throws IOException {
@@ -742,12 +960,15 @@ public final class ChurchServer {
         exchange.getResponseHeaders().add("Set-Cookie", "memberSession=" + token + "; Path=/; HttpOnly; SameSite=Strict");
     }
     private static String sessionToken(HttpExchange exchange) {
+        return cookieToken(exchange, "memberSession");
+    }
+    private static String cookieToken(HttpExchange exchange, String name) {
         List<String> cookies = exchange.getRequestHeaders().get("Cookie");
         if (cookies == null) return null;
         for (String cookieHeader : cookies) {
             for (String cookie : cookieHeader.split(";")) {
                 String[] pair = cookie.trim().split("=", 2);
-                if (pair.length == 2 && pair[0].equals("memberSession")) return pair[1];
+                if (pair.length == 2 && pair[0].equals(name)) return pair[1];
             }
         }
         return null;
@@ -774,6 +995,21 @@ public final class ChurchServer {
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException("SHA-256 haipatikani.", error);
         }
+    }
+    private static synchronized boolean adminSetupRequired() throws IOException {
+        return !Files.exists(DATA.resolve("admin.setup-complete")) && readStore("admin-users").isEmpty();
+    }
+    private static synchronized String prepareAdminPassword() throws IOException {
+        Files.createDirectories(DATA);
+        Path key = DATA.resolve("admin.key");
+        if (!Files.exists(key)) {
+            byte[] bytes = new byte[10];
+            new SecureRandom().nextBytes(bytes);
+            StringBuilder value = new StringBuilder();
+            for (byte item : bytes) value.append(String.format("%02x", item & 0xff));
+            Files.writeString(key, value.toString(), StandardCharsets.UTF_8);
+        }
+        return adminPassword();
     }
     private static String adminPassword() throws IOException {
         String env = System.getenv("CHURCH_ADMIN_PASSWORD");

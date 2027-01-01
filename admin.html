@@ -24,22 +24,64 @@
     <section class="login-panel" id="loginPanel">
       <p class="section-kicker">Eneo la uongozi</p>
       <h1>Ingia kwenye usimamizi</h1>
-      <p>Nenosiri huonekana kwenye dirisha la seva inapoanzishwa, isipokuwa kama umeweka <code>CHURCH_ADMIN_PASSWORD</code>.</p>
-      <form id="loginForm">
-        <label for="adminPassword">Nenosiri la msimamizi</label>
-        <input id="adminPassword" type="password" autocomplete="current-password" required>
+      <p>Tumia jina lako la mtumiaji na nenosiri la akaunti ya admin.</p>
+      <form id="loginForm" data-auth-form="login">
+        <label for="adminUsername">Jina la mtumiaji</label>
+        <input id="adminUsername" name="username" type="text" autocomplete="username" maxlength="40" required>
+        <label for="adminPassword">Nenosiri</label>
+        <input id="adminPassword" name="password" type="password" autocomplete="current-password" required>
         <button class="btn btn-primary" type="submit">Ingia</button>
         <p class="admin-status" id="loginStatus" role="status"></p>
       </form>
     </section>
 
+    <section class="login-panel" id="adminRegisterPanel" hidden>
+      <p class="section-kicker">Usajili wa awali · mara moja tu</p>
+      <h1>Sajili msimamizi mkuu</h1>
+      <p>Weka nenosiri la usanidi lililoonyeshwa wakati seva ilipoanzishwa. Baada ya usajili huu, fomu hii itafungwa.</p>
+      <form id="adminRegisterForm" data-auth-form="register" autocomplete="off">
+        <label for="adminBootstrapPassword">Nenosiri la usanidi</label>
+        <input id="adminBootstrapPassword" name="bootstrapPassword" type="password" autocomplete="one-time-code" required>
+        <label for="initialAdminName">Jina kamili</label>
+        <input id="initialAdminName" name="fullName" type="text" maxlength="100" autocomplete="name" required>
+        <label for="initialAdminUsername">Jina la mtumiaji</label>
+        <input id="initialAdminUsername" name="username" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]{3,40}" autocomplete="username" required>
+        <label for="initialAdminPassword">Nenosiri jipya (angalau herufi 8)</label>
+        <input id="initialAdminPassword" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+        <label for="initialAdminConfirmPassword">Rudia nenosiri jipya</label>
+        <input id="initialAdminConfirmPassword" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+        <button class="btn btn-primary" type="submit">Sajili msimamizi mkuu</button>
+        <p class="admin-status" id="registerStatus" role="status"></p>
+      </form>
+    </section>
+
     <section class="dashboard" id="dashboard" hidden>
       <div class="dashboard-heading">
-        <div><p class="section-kicker">Kazi za kila siku</p><h1>Usimamizi wa Kanisa</h1><p>Weka taarifa zinazohitaji kufika kwa waumini na fuatilia maombi yaliyotumwa.</p></div>
+        <div><p class="section-kicker">Kazi za kila siku</p><h1>Usimamizi wa Kanisa</h1><p id="adminWelcome">Weka taarifa zinazohitaji kufika kwa waumini na fuatilia maombi yaliyotumwa.</p></div>
         <button class="btn btn-outline" id="logoutButton" type="button">Toka</button>
       </div>
 
-      <section class="admin-panel schedule-panel">
+      <section class="admin-overview" aria-label="Muhtasari wa usimamizi" aria-live="polite">
+        <article><span>Waumini</span><strong id="adminMemberCount">0</strong></article>
+        <article><span>Ratiba za ibada</span><strong id="adminServiceCount">0</strong></article>
+        <article><span>Matukio</span><strong id="adminEventCount">0</strong></article>
+        <article><span>Ujumbe unaosubiri</span><strong id="adminMessageCount">0</strong></article>
+      </section>
+
+      <nav class="admin-section-nav" aria-label="Sehemu za usimamizi">
+        <a href="#adminSecurity">Akaunti</a>
+        <a href="#adminServices">Ratiba</a>
+        <a href="#adminGroups">Vikundi</a>
+        <a href="#adminMembers">Waumini</a>
+        <a href="#adminAttendance">Mahudhurio</a>
+        <a href="#adminAnnouncements">Matangazo</a>
+        <a href="#adminEvents">Matukio</a>
+        <a href="#adminSms">SMS</a>
+        <a href="#adminMessages">Ujumbe</a>
+        <a href="#adminUsers" id="adminUsersLink" hidden>Admin</a>
+      </nav>
+
+      <section class="admin-panel schedule-panel" id="adminSecurity">
         <div class="panel-heading"><div><p class="section-kicker">Usalama wa akaunti</p><h2>Mipangilio na Nenosiri</h2></div></div>
         <form id="adminPasswordForm" class="admin-form">
           <div class="form-row">
@@ -51,7 +93,24 @@
         </form>
       </section>
 
-      <section class="admin-panel schedule-panel">
+      <section class="admin-panel schedule-panel" id="adminUsers" hidden>
+        <div class="panel-heading"><div><p class="section-kicker">Akaunti za wasimamizi</p><h2>Ongeza admin</h2></div></div>
+        <form id="adminCreateForm" class="admin-form" autocomplete="off">
+          <div class="form-row">
+            <label>Jina kamili<input name="fullName" maxlength="100" autocomplete="name" required></label>
+            <label>Jina la mtumiaji<input name="username" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]{3,40}" autocomplete="off" required></label>
+          </div>
+          <div class="form-row">
+            <label>Nenosiri (angalau herufi 8)<input name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+            <label>Rudia nenosiri<input name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+          </div>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">Ongeza admin</button></div>
+          <p class="admin-status" role="status"></p>
+        </form>
+        <div class="managed-list" id="adminUserList" aria-live="polite"></div>
+      </section>
+
+      <section class="admin-panel schedule-panel" id="adminServices">
         <div class="panel-heading"><div><p class="section-kicker">Huduma za kila wiki</p><h2>Ratiba ya Ibada</h2></div></div>
         <form id="serviceForm" class="admin-form">
           <input type="hidden" name="id">
@@ -67,7 +126,7 @@
         <div class="managed-list" id="serviceList"></div>
       </section>
 
-      <section class="admin-panel schedule-panel">
+      <section class="admin-panel schedule-panel" id="adminGroups">
         <div class="panel-heading"><div><p class="section-kicker">Ushirika na huduma</p><h2>Vikundi na Huduma</h2></div></div>
         <form id="groupForm" class="admin-form">
           <input type="hidden" name="id">
@@ -87,7 +146,7 @@
         <div class="managed-list" id="groupList"></div>
       </section>
 
-      <section class="admin-panel schedule-panel">
+      <section class="admin-panel schedule-panel" id="adminMembers">
         <div class="panel-heading"><div><p class="section-kicker">Taarifa za jumuiya</p><h2>Usajili wa Waumini</h2></div></div>
         <form id="memberForm" class="admin-form">
           <input type="hidden" name="id">
@@ -111,7 +170,7 @@
         <div class="managed-list" id="memberList"></div>
       </section>
 
-      <section class="admin-panel schedule-panel">
+      <section class="admin-panel schedule-panel" id="adminAttendance">
         <div class="panel-heading"><div><p class="section-kicker">Ufuatiliaji wa ibada</p><h2>Mahudhurio</h2></div></div>
         <div class="attendance-summary" id="attendanceSummary" aria-live="polite"></div>
         <form id="attendanceForm" class="admin-form">
@@ -133,7 +192,7 @@
       </section>
 
       <div class="admin-columns">
-        <section class="admin-panel">
+        <section class="admin-panel" id="adminAnnouncements">
           <div class="panel-heading"><div><p class="section-kicker">Taarifa kwa waumini</p><h2>Matangazo</h2></div></div>
           <form id="announcementForm" class="admin-form">
             <input type="hidden" name="id">
@@ -145,7 +204,7 @@
           <div class="managed-list" id="announcementList"></div>
         </section>
 
-        <section class="admin-panel">
+        <section class="admin-panel" id="adminEvents">
           <div class="panel-heading"><div><p class="section-kicker">Ratiba ya kanisa</p><h2>Matukio</h2></div></div>
           <form id="eventForm" class="admin-form">
             <input type="hidden" name="id">
@@ -163,7 +222,7 @@
         </section>
       </div>
 
-      <section class="admin-panel messages-panel">
+      <section class="admin-panel messages-panel" id="adminSms">
         <div class="panel-heading"><div><p class="section-kicker">Arifa kwa waumini</p><h2>SMS Notification</h2></div></div>
         <form id="smsForm" class="admin-form">
           <label>Ujumbe wa SMS
@@ -175,7 +234,7 @@
         <div class="managed-list" id="smsList"></div>
       </section>
 
-      <section class="admin-panel messages-panel">
+      <section class="admin-panel messages-panel" id="adminMessages">
         <div class="panel-heading"><div><p class="section-kicker">Maombi na mawasiliano</p><h2>Ujumbe uliopokelewa</h2></div><button class="btn btn-outline" id="refreshMessages" type="button">Sasisha</button></div>
         <div class="message-list" id="messageList"><p class="empty-state">Inapakia ujumbe...</p></div>
       </section>

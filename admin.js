@@ -1,21 +1,28 @@
 const loginPanel = document.getElementById("loginPanel");
+const registerPanel = document.getElementById("adminRegisterPanel");
 const dashboard = document.getElementById("dashboard");
 const loginStatus = document.getElementById("loginStatus");
+const registerStatus = document.getElementById("registerStatus");
 const loginForm = document.getElementById("loginForm");
+const registerForm = document.getElementById("adminRegisterForm");
+const adminCreateForm = document.getElementById("adminCreateForm");
 const announcementForm = document.getElementById("announcementForm");
 const eventForm = document.getElementById("eventForm");
 const serviceForm = document.getElementById("serviceForm");
 const memberForm = document.getElementById("memberForm");
 const groupForm = document.getElementById("groupForm");
 const attendanceForm = document.getElementById("attendanceForm");
-let adminPassword = sessionStorage.getItem("churchAdminPassword") || "";
+let adminSetupRequired = false;
+let currentAdmin = null;
 let announcements = [];
 let events = [];
 let services = [];
 let members = [];
 let groups = [];
 let attendance = [];
+let inboxMessages = [];
 const apiUrl = (path) => path;
+sessionStorage.removeItem("churchAdminPassword");
 
 function setStatus(element, message, isError = false) {
   element.textContent = message;
@@ -23,36 +30,42 @@ function setStatus(element, message, isError = false) {
 }
 
 async function adminRequest(path, fields) {
-  const options = { headers: { "X-Admin-Password": adminPassword } };
+  const options = { credentials: "same-origin" };
   if (fields) {
     options.method = "POST";
-    options.headers["Content-Type"] = "application/x-www-form-urlencoded;charset=UTF-8";
+    options.headers = { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" };
     options.body = new URLSearchParams(fields);
   }
   const response = await fetch(apiUrl(path), options);
   const result = await response.json();
-  if (response.status === 401) {
-    adminPassword = "";
-    sessionStorage.removeItem("churchAdminPassword");
-    showLogin();
+  if (response.status === 401 && !["/api/admin/login", "/api/admin/setup", "/api/admin/status"].includes(path)) {
+    currentAdmin = null;
+    showLogin("Kikao kimeisha. Ingia tena.", true);
   }
   if (!response.ok) throw new Error(result.message || "Ombi limekataa ombi.");
   return result;
 }
 
-function showLogin() {
+function showLogin(message = "", isError = false) {
   dashboard.hidden = true;
-  loginPanel.hidden = false;
+  loginPanel.hidden = adminSetupRequired;
+  registerPanel.hidden = !adminSetupRequired;
+  if (message) setStatus(adminSetupRequired ? registerStatus : loginStatus, message, isError);
 }
 
 function showDashboard() {
   loginPanel.hidden = true;
+  registerPanel.hidden = true;
   dashboard.hidden = false;
+  document.getElementById("adminUsersLink").hidden = currentAdmin?.role !== "owner";
+  document.getElementById("adminUsers").hidden = currentAdmin?.role !== "owner";
+  document.getElementById("adminWelcome").textContent = `Umeingia kama ${currentAdmin.fullName} · ${currentAdmin.role === "owner" ? "Msimamizi mkuu" : "Msimamizi"}.`;
 }
 
 async function loadDashboard() {
-  const [noticeResponse, eventResponse, serviceResponse, messages, memberData, groupData, attendanceData, smsData] = await Promise.all([
-    fetch(apiUrl("/api/announcements")), fetch(apiUrl("/api/events")), fetch(apiUrl("/api/services")), adminRequest("/api/admin/messages"), adminRequest("/api/admin/members"), adminRequest("/api/admin/groups"), adminRequest("/api/admin/attendance"), adminRequest("/api/admin/sms")
+  const [noticeResponse, eventResponse, serviceResponse, messages, memberData, groupData, attendanceData, smsData, adminUsers] = await Promise.all([
+    fetch(apiUrl("/api/announcements")), fetch(apiUrl("/api/events")), fetch(apiUrl("/api/services")), adminRequest("/api/admin/messages"), adminRequest("/api/admin/members"), adminRequest("/api/admin/groups"), adminRequest("/api/admin/attendance"), adminRequest("/api/admin/sms"),
+    currentAdmin.role === "owner" ? adminRequest("/api/admin/users") : Promise.resolve([])
   ]);
   if (!noticeResponse.ok || !eventResponse.ok || !serviceResponse.ok) throw new Error("Taarifa hazikuweza kupakiwa.");
   announcements = await noticeResponse.json();
@@ -61,6 +74,7 @@ async function loadDashboard() {
   members = memberData;
   groups = groupData;
   attendance = attendanceData;
+  inboxMessages = messages;
   renderSms(smsData);
   renderAnnouncements();
   renderEvents();
@@ -69,6 +83,8 @@ async function loadDashboard() {
   renderGroups();
   renderAttendance();
   renderMessages(messages);
+  renderAdminUsers(adminUsers);
+  updateAdminOverview();
   showDashboard();
 }
 
@@ -77,6 +93,37 @@ function dateLabel(value) {
   const date = new Date(value.length === 10 ? `${value}T12:00:00` : value);
   if (Number.isNaN(date.valueOf())) return value;
   return new Intl.DateTimeFormat("sw-TZ", { dateStyle: "medium" }).format(date);
+}
+
+function updateAdminOverview() {
+  const counts = {
+    adminMemberCount: members.length,
+    adminServiceCount: services.length,
+    adminEventCount: events.length,
+    adminMessageCount: inboxMessages.filter((item) => !item.handled).length
+  };
+  Object.entries(counts).forEach(([id, value]) => {
+    document.getElementById(id).textContent = value.toLocaleString("sw-TZ");
+  });
+}
+
+function renderAdminUsers(items) {
+  const list = document.getElementById("adminUserList");
+  list.replaceChildren();
+  if (currentAdmin?.role !== "owner") return;
+  if (!items.length) return showEmpty(list, "Bado hakuna admin wengine walioongezwa.");
+  items.forEach((item) => {
+    const card = document.createElement("article");
+    card.className = "managed-item";
+    const created = document.createElement("time");
+    created.textContent = `${item.role === "owner" ? "Msimamizi mkuu" : "Admin"} · ${dateLabel(item.createdAt)}`;
+    const name = document.createElement("h3");
+    name.textContent = item.fullName;
+    const username = document.createElement("p");
+    username.textContent = `Jina la mtumiaji: ${item.username}`;
+    card.append(created, name, username);
+    list.append(card);
+  });
 }
 
 function renderAnnouncements() {
@@ -298,21 +345,26 @@ async function refreshContent() {
   events = await eventResponse.json();
   services = await serviceResponse.json();
   renderAnnouncements(); renderEvents(); renderServices(); updateAttendanceActivities();
+  updateAdminOverview();
 }
 
 async function refreshMessages() {
-  renderMessages(await adminRequest("/api/admin/messages"));
+  inboxMessages = await adminRequest("/api/admin/messages");
+  renderMessages(inboxMessages);
+  updateAdminOverview();
 }
 
 async function refreshMembers() {
   members = await adminRequest("/api/admin/members");
   renderMembers();
+  updateAdminOverview();
 }
 
 async function refreshGroups() {
   groups = await adminRequest("/api/admin/groups");
   renderGroups();
   renderMembers();
+  updateAdminOverview();
 }
 
 async function refreshAttendance() {
@@ -338,11 +390,57 @@ async function saveForm(form, endpoint) {
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  adminPassword = document.getElementById("adminPassword").value;
   try {
+    const response = await fetch(apiUrl("/api/admin/login"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams(new FormData(loginForm))
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "Imeshindikana kuingia.");
+    currentAdmin = result.admin;
     await loadDashboard();
-    sessionStorage.setItem("churchAdminPassword", adminPassword);
+    setStatus(loginStatus, "");
   } catch (error) { setStatus(loginStatus, error.message || "Imeshindikana kuingia.", true); }
+});
+
+registerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fields = Object.fromEntries(new FormData(registerForm));
+  if (fields.password !== fields.confirmPassword) {
+    setStatus(registerStatus, "Nenosiri na uthibitisho wake havifanani.", true);
+    return;
+  }
+  try {
+    const response = await fetch(apiUrl("/api/admin/setup"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams(fields)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "Usajili haukukamilika.");
+    adminSetupRequired = false;
+    registerForm.reset();
+    showLogin(result.message);
+  } catch (error) { setStatus(registerStatus, error.message || "Usajili haukukamilika.", true); }
+});
+
+adminCreateForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fields = Object.fromEntries(new FormData(adminCreateForm));
+  const status = adminCreateForm.querySelector(".admin-status");
+  if (fields.password !== fields.confirmPassword) {
+    setStatus(status, "Nenosiri na uthibitisho wake havifanani.", true);
+    return;
+  }
+  try {
+    const result = await adminRequest("/api/admin/users/add", fields);
+    adminCreateForm.reset();
+    setStatus(status, result.message);
+    renderAdminUsers(await adminRequest("/api/admin/users"));
+  } catch (error) { setStatus(status, error.message, true); }
 });
 
 announcementForm.addEventListener("submit", (event) => { event.preventDefault(); saveForm(announcementForm, "/api/admin/announcements/save"); });
@@ -356,8 +454,8 @@ document.querySelectorAll(".cancel-edit").forEach((button) => button.addEventLis
   button.hidden = true;
 }));
 document.getElementById("logoutButton").addEventListener("click", () => {
-  adminPassword = "";
-  sessionStorage.removeItem("churchAdminPassword");
+  fetch(apiUrl("/api/admin/logout"), { method: "POST", credentials: "same-origin" }).catch(() => {});
+  currentAdmin = null;
   showLogin();
 });
 document.getElementById("refreshMessages").addEventListener("click", () => refreshMessages().catch((error) => window.alert(error.message)));
@@ -384,8 +482,6 @@ adminPasswordForm.addEventListener("submit", async (event) => {
   try {
     const fields = Object.fromEntries(new FormData(adminPasswordForm));
     const result = await adminRequest("/api/admin/password/change", fields);
-    adminPassword = fields.password;
-    sessionStorage.setItem("churchAdminPassword", adminPassword);
     adminPasswordForm.reset();
     setStatus(status, result.message);
   } catch (error) {
@@ -393,4 +489,28 @@ adminPasswordForm.addEventListener("submit", async (event) => {
   }
 });
 
-if (adminPassword) loadDashboard().catch(() => showLogin());
+async function initializeAdmin() {
+  try {
+    const statusResponse = await fetch(apiUrl("/api/admin/status"), { cache: "no-store" });
+    const status = await statusResponse.json();
+    if (!statusResponse.ok) throw new Error(status.message || "Hali ya usimamizi haikupatikana.");
+    adminSetupRequired = Boolean(status.setupRequired);
+    if (adminSetupRequired) {
+      showLogin();
+      return;
+    }
+    const sessionResponse = await fetch(apiUrl("/api/admin/session"), { credentials: "same-origin", cache: "no-store" });
+    const session = await sessionResponse.json();
+    if (!sessionResponse.ok) {
+      showLogin();
+      return;
+    }
+    currentAdmin = session.admin;
+    await loadDashboard();
+  } catch (error) {
+    adminSetupRequired = false;
+    showLogin(error.message || "Hali ya usimamizi haikupatikana.", true);
+  }
+}
+
+initializeAdmin();

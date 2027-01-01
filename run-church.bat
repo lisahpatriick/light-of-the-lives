@@ -23,8 +23,15 @@ if errorlevel 1 (
   exit /b 1
 )
 
-for /f "delims=" %%P in ('java ChurchServer --prepare-password') do set "CHURCH_ADMIN_PASSWORD=%%P"
-echo Nenosiri la msimamizi: %CHURCH_ADMIN_PASSWORD%
+set "CHURCH_BOOTSTRAP_OUTPUT="
+for /f "delims=" %%P in ('java ChurchServer --prepare-password') do set "CHURCH_BOOTSTRAP_OUTPUT=%%P"
+if defined CHURCH_BOOTSTRAP_OUTPUT (
+  set "CHURCH_ADMIN_PASSWORD=%CHURCH_BOOTSTRAP_OUTPUT%"
+  echo Nenosiri la usanidi wa msimamizi mkuu: %CHURCH_BOOTSTRAP_OUTPUT%
+) else (
+  set "CHURCH_ADMIN_PASSWORD="
+  echo Msimamizi mkuu tayari amesajiliwa. Ingia kwa akaunti yako ya admin.
+)
 start "Church Java Server" /min java -Dfile.encoding=UTF-8 ChurchServer
 timeout /t 2 /nobreak >nul
 start "" "http://127.0.0.1:8001/"
