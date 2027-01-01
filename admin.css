@@ -45,6 +45,7 @@
 .messages-panel { margin-top: 22px; }
 .message-item.is-handled { opacity: .64; }
 .message-item .phone-link { color: var(--navy); font-weight: 700; }
+.message-item .message-category { display: inline-block; margin-bottom: 7px; padding: 4px 9px; border-radius: 999px; background: #f7f2e8; color: #8b6728; font-size: 10px; font-weight: 800; }
 .admin-section-nav [hidden], #adminUsers[hidden], #adminRegisterPanel[hidden] { display: none !important; }
 .login-panel[hidden] { display: none !important; }
 

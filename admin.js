@@ -303,11 +303,14 @@ function renderMessages(messages) {
   messages.forEach((item) => {
     const card = document.createElement("article");
     card.className = `message-item${item.handled ? " is-handled" : ""}`;
+    const category = document.createElement("small");
+    category.className = "message-category";
+    category.textContent = ({ maombi: "Ombi la maombi", maoni: "Maoni", ujumbe: "Ujumbe" })[item.category] || "Ujumbe";
     const date = document.createElement("time"); date.textContent = dateLabel(item.createdAt);
     const title = document.createElement("h3"); title.textContent = item.name;
     const phone = document.createElement("a"); phone.className = "phone-link"; phone.href = `tel:${item.phone.replace(/[^+\d]/g, "")}`; phone.textContent = item.phone;
     const body = document.createElement("p"); body.textContent = item.message;
-    card.append(date, title, phone, body);
+    card.append(category, date, title, phone, body);
     if (!item.handled) {
       const actions = document.createElement("div"); actions.className = "item-actions";
       const done = document.createElement("button"); done.type = "button"; done.textContent = "Weka alama: imeshughulikiwa";

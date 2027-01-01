@@ -10,14 +10,15 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
+  <script src="i18n.js" defer></script>
 </head>
 <body class="admin-page">
   <header class="admin-header">
-    <a class="brand" href="/" aria-label="Rudi kwenye tovuti">
+    <a class="brand" href="index.html" aria-label="Rudi kwenye tovuti">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6v36M13 17h22M17 17v13c0 5 3 8 7 8s7-3 7-8V17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></span>
       <span><strong>The Light</strong><small>Usimamizi wa Kanisa</small></span>
     </a>
-    <a class="back-link" href="/">Tazama tovuti ↗</a>
+    <a class="back-link" href="index.html">Tazama tovuti ↗</a>
   </header>
 
   <main class="admin-main container">
@@ -27,7 +28,7 @@
       <p>Tumia jina lako la mtumiaji na nenosiri la akaunti ya admin.</p>
       <form id="loginForm" data-auth-form="login">
         <label for="adminUsername">Jina la mtumiaji</label>
-        <input id="adminUsername" name="username" type="text" autocomplete="username" maxlength="40" required>
+        <input id="adminUsername" name="username" type="text" autocomplete="username" maxlength="100" placeholder="Jina la mtumiaji au jina kamili" required>
         <label for="adminPassword">Nenosiri</label>
         <input id="adminPassword" name="password" type="password" autocomplete="current-password" required>
         <button class="btn btn-primary" type="submit">Ingia</button>

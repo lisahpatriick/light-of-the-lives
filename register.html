@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Jiunge na jumuiya ya waumini wa The Light of Life Church.">
+  <meta name="robots" content="index,follow">
+  <title>Jiunge Nasi | The Light of Life</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="form-page">
+  <header class="page-header">
+    <a class="brand" href="index.html" aria-label="The Light of Life, ukurasa wa mwanzo">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6v36M13 17h22M17 17v13c0 5 3 8 7 8s7-3 7-8V17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></span>
+      <span><strong>The Light</strong><small>of Life Church</small></span>
+    </a>
+    <a href="index.html">Rudi nyumbani</a>
+  </header>
+  <main class="page-main">
+    <a class="page-back" href="index.html">← Rudi kwenye ukurasa wa mwanzo</a>
+    <div class="page-intro">
+      <p class="section-kicker">Karibu kwenye familia</p>
+      <h1>Jiunge nasi</h1>
+      <p>Fungua akaunti ya muumini ili uwe sehemu ya jumuiya ya The Light of Life.</p>
+    </div>
+    <form class="page-form" id="memberRegisterForm">
+      <label>Jina kamili<input type="text" name="fullName" maxlength="100" autocomplete="name" placeholder="Jina lako kamili" required></label>
+      <label>Namba ya simu<input type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="Tumia muundo uleule kila unapoingia" required></label>
+      <label>Barua pepe (si lazima)<input type="email" name="email" maxlength="150" autocomplete="email"></label>
+      <label>Nenosiri<input type="password" name="password" minlength="6" autocomplete="new-password" placeholder="Herufi angalau 6" required></label>
+      <label class="sms-consent"><input type="checkbox" name="smsEnabled" value="true" checked> Napenda kupokea taarifa za kanisa kwa SMS</label>
+      <button class="btn btn-primary" type="submit">Fungua akaunti</button>
+      <p class="form-status" id="registerStatus" role="status" aria-live="polite"></p>
+    </form>
+    <nav class="page-form-links" aria-label="Kurasa nyingine">
+      <a href="dashboard.html">Tayari una akaunti? Ingia hapa</a>
+      <a href="maombi.html">Tuma ombi la maombi</a>
+      <a href="maoni.html">Tuma maoni</a>
+    </nav>
+  </main>
+  <footer class="page-footer">The Light of Life Church · Mabibo Saloon, Ubungo, Dar es Salaam</footer>
+  <script src="i18n.js"></script>
+  <script src="page-forms.js"></script>
+</body>
+</html>

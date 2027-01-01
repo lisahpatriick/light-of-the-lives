@@ -21,6 +21,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -194,11 +195,14 @@ public final class ChurchServer {
         if (path.equals("/api/contact") && method.equals("POST")) {
             Map<String, String> fields = formFields(exchange);
             String name = field(fields, "name"), phone = field(fields, "phone"), message = field(fields, "message");
+            String category = field(fields, "category");
+            if (category.isEmpty()) category = "ujumbe";
             if (name.isEmpty() || phone.isEmpty() || message.isEmpty()) throw new BadRequest(400, "Jaza sehemu zote zilizohitajika.");
+            if (!Set.of("maombi", "maoni", "ujumbe").contains(category)) throw new BadRequest(400, "Aina ya ujumbe si sahihi.");
             if (name.length() > 100 || phone.length() > 40 || message.length() > 4000) throw new BadRequest(400, "Ujumbe ni mrefu kuliko inavyoruhusiwa.");
             List<Object> messages = readStore("messages");
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("id", newId()); item.put("name", name); item.put("phone", phone); item.put("message", message);
+            item.put("id", newId()); item.put("name", name); item.put("phone", phone); item.put("message", message); item.put("category", category);
             item.put("createdAt", LocalDateTime.now().withNano(0).toString()); item.put("handled", false);
             messages.add(0, item); writeStore("messages", messages);
             json(exchange, 200, Map.of("message", "Asante. Ujumbe wako umepokelewa.")); return;
@@ -303,13 +307,14 @@ public final class ChurchServer {
 
     private static void adminLogin(HttpExchange exchange, Map<String, String> fields) throws IOException {
         if (adminSetupRequired()) throw new BadRequest(409, "Sajili kwanza msimamizi mkuu kwa kutumia nenosiri la usanidi.");
-        String username = field(fields, "username");
+        String username = field(fields, "username").trim().replaceAll("\\s+", " ");
         String password = field(fields, "password");
         if (username.isEmpty() || password.isEmpty() || password.length() > 128) throw new BadRequest(400, "Weka jina la mtumiaji na nenosiri sahihi.");
         for (Object value : readStore("admin-users")) {
             if (!(value instanceof Map<?, ?> account)) continue;
-            String savedUsername = String.valueOf(account.get("username") == null ? "" : account.get("username"));
-            if (savedUsername.equalsIgnoreCase(username) && verifyAdminPassword(password, account)) {
+            String savedUsername = String.valueOf(account.get("username") == null ? "" : account.get("username")).trim();
+            String fullName = String.valueOf(account.get("fullName") == null ? "" : account.get("fullName")).trim().replaceAll("\\s+", " ");
+            if ((savedUsername.equalsIgnoreCase(username) || fullName.equalsIgnoreCase(username)) && verifyAdminPassword(password, account)) {
                 String id = String.valueOf(account.get("id"));
                 issueAdminSession(exchange, id);
                 json(exchange, 200, Map.of("admin", publicAdminAccount(account)));
@@ -446,11 +451,13 @@ public final class ChurchServer {
     private static void memberLogin(HttpExchange exchange, Map<String, String> fields) throws IOException {
         String phone = field(fields, "phone"), password = field(fields, "password");
         if (phone.isEmpty() || password.isEmpty()) throw new BadRequest(400, "Weka namba ya simu na nenosiri.");
+        String normalizedPhone = normalizePhone(phone);
+        if (normalizedPhone.isEmpty()) throw new BadRequest(400, "Weka namba sahihi ya simu.");
         for (Object value : readStore("members")) {
             if (!(value instanceof Map<?, ?> member)) continue;
             String storedPhone = String.valueOf(member.get("phone") == null ? "" : member.get("phone"));
             String hash = String.valueOf(member.get("passwordHash") == null ? "" : member.get("passwordHash"));
-            if (storedPhone.equals(phone) && !hash.isEmpty() && hash.equals(passwordHash(password))) {
+            if (normalizePhone(storedPhone).equals(normalizedPhone) && !hash.isEmpty() && hash.equals(passwordHash(password))) {
                 issueMemberSession(exchange, String.valueOf(member.get("id")));
                 Map<String, Object> session = new LinkedHashMap<>();
                 session.put("id", member.get("id"));
@@ -470,9 +477,10 @@ public final class ChurchServer {
         if (fullName.isEmpty() || phone.isEmpty() || password.isEmpty()) throw new BadRequest(400, "Jaza jina, namba ya simu na nenosiri.");
         if (fullName.length() > 100 || phone.length() > 40 || email.length() > 150) throw new BadRequest(400, "Taarifa uliyoweka ni ndefu zaidi ya inavyoruhusiwa.");
         if (password.length() < 6) throw new BadRequest(400, "Nenosiri lazima liwe na herufi angalau 6.");
+        if (normalizePhone(phone).isEmpty()) throw new BadRequest(400, "Weka namba sahihi ya simu.");
         List<Object> members = readStore("members");
         for (Object value : members) {
-            if (value instanceof Map<?, ?> member && phone.equals(String.valueOf(member.get("phone") == null ? "" : member.get("phone")))) {
+            if (value instanceof Map<?, ?> member && normalizePhone(phone).equals(normalizePhone(String.valueOf(member.get("phone") == null ? "" : member.get("phone"))))) {
                 throw new BadRequest(409, "Namba hii ya simu tayari imesajiliwa. Ingia kwenye akaunti yako.");
             }
         }
@@ -1132,6 +1140,13 @@ public final class ChurchServer {
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException("SHA-256 haipatikani.", error);
         }
+    }
+    private static String normalizePhone(String phone) {
+        String digits = phone.replaceAll("\\D", "");
+        if (digits.startsWith("00")) digits = digits.substring(2);
+        if (digits.startsWith("255") && digits.length() == 12) return "0" + digits.substring(3);
+        if (digits.length() == 9 && digits.matches("[6-9]\\d{8}")) return "0" + digits;
+        return digits;
     }
     private static synchronized boolean adminSetupRequired() throws IOException {
         return !Files.exists(DATA.resolve("admin.setup-complete")) && readStore("admin-users").isEmpty();

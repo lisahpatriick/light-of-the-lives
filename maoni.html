@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Tuma maoni au ujumbe kwa The Light of Life Church.">
+  <title>Tuma Maoni | The Light of Life</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="form-page">
+  <header class="page-header">
+    <a class="brand" href="index.html" aria-label="The Light of Life, ukurasa wa mwanzo">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6v36M13 17h22M17 17v13c0 5 3 8 7 8s7-3 7-8V17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></span>
+      <span><strong>The Light</strong><small>of Life Church</small></span>
+    </a>
+    <a href="index.html">Rudi nyumbani</a>
+  </header>
+  <main class="page-main">
+    <a class="page-back" href="index.html">← Rudi kwenye ukurasa wa mwanzo</a>
+    <div class="page-intro">
+      <p class="section-kicker">Tuwasiliane</p>
+      <h1>Tuma maoni au ujumbe</h1>
+      <p>Una swali, maoni au unataka kuwasiliana nasi? Tuandikie ujumbe wako hapa.</p>
+    </div>
+    <form class="page-form" data-message-form>
+      <input type="hidden" name="category" value="maoni">
+      <label>Jina lako<input type="text" name="name" maxlength="100" autocomplete="name" required></label>
+      <label>Namba ya simu<input type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="Namba unayotumia" required></label>
+      <label>Ujumbe wako<textarea name="message" maxlength="4000" placeholder="Andika ujumbe au maoni yako..." required></textarea></label>
+      <button class="btn btn-primary" type="submit">Tuma ujumbe</button>
+      <p class="form-status" role="status" aria-live="polite"></p>
+    </form>
+    <nav class="page-form-links" aria-label="Kurasa nyingine">
+      <a href="maombi.html">Omba maombi</a>
+      <a href="register.html">Jiunge nasi</a>
+      <a href="dashboard.html">Ingia kama muumini</a>
+    </nav>
+  </main>
+  <footer class="page-footer">The Light of Life Church · Mabibo Saloon, Ubungo, Dar es Salaam</footer>
+  <script src="i18n.js"></script>
+  <script src="page-forms.js"></script>
+</body>
+</html>

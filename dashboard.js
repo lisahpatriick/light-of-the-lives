@@ -1004,7 +1004,7 @@ document.getElementById("memberLogout").addEventListener("click", () => {
     .finally(() => {
     member = null;
     sessionStorage.removeItem("churchMember");
-    window.location.href = "/dashboard.html";
+    window.location.href = "dashboard.html";
   });
 });
 

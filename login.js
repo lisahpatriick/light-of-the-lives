@@ -21,7 +21,7 @@ loginForm.addEventListener("submit", async (event) => {
     const result = await response.json();
     if (!response.ok) throw new Error(result.message || "Imeshindikana kuingia.");
     sessionStorage.setItem("churchMember", JSON.stringify(result));
-    window.location.href = "/member-dashboard.html";
+    window.location.href = "member-dashboard.html";
   } catch (error) {
     loginStatus.textContent = error.name === "AbortError"
       ? "Seva haijajibu. Hakikisha umefungua http://127.0.0.1:8001/."
